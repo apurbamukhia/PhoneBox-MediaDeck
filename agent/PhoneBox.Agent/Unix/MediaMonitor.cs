@@ -618,7 +618,7 @@ public sealed class MediaMonitor : BackgroundService
             var apps = new List<(string Key, string Name)>();
             foreach (var app in new[] { "Spotify", "Music" })
                 if (IsRunning(app)) apps.Add((app, app));
-            if (_macSystemSeen is { } system && !apps.Any(a => a.Key == system.Key)) apps.Add(system);
+            if (_macSystemSeen is { } system && !apps.Any(a => string.Equals(a.Name, system.Name, StringComparison.OrdinalIgnoreCase))) apps.Add(system);
             return apps;
         }
         if (Sh.Which("playerctl") is null) return [];
