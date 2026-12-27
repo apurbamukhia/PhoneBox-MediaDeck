@@ -124,10 +124,12 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         if (_mgr is null || string.IsNullOrWhiteSpace(appId) || appId.Length > 512) return false;
         var target = appId.Trim();
         string? previous;
+        bool previousExplicit;
         lock (_selectGate)
         {
             if (!(_mgr.GetSessions().Any(s => string.Equals(s.SourceAppUserModelId, target, StringComparison.Ordinal)))) return false;
             previous = _selected;
+            previousExplicit = _selectedExplicit;
             _selected = target;
             _selectedExplicit = true;
         }
@@ -136,14 +138,14 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         try { await Poll(); }
         catch
         {
-            lock (_selectGate) { if (_selected == target) _selected = previous; }
+            lock (_selectGate) { if (_selected == target) { _selected = previous; _selectedExplicit = previousExplicit; } }
             try { await Poll(); } catch { }
             _selectingApp = false;
             return false;
         }
         if (!string.Equals(_snap?.SourceId, target, StringComparison.Ordinal))
         {
-            lock (_selectGate) { if (_selected == target) _selected = previous; }
+            lock (_selectGate) { if (_selected == target) { _selected = previous; _selectedExplicit = previousExplicit; } }
             try { await Poll(); } catch { }
             _selectingApp = false;
             return false;
@@ -158,6 +160,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         if (_mgr is null) return false;
         string target;
         string? previous;
+        bool previousExplicit;
         lock (_selectGate)
         {
             var all = Counted(); // a swipe steps over the apps that don't count
@@ -165,6 +168,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
             var now = Shown();
             var i = Math.Max(0, all.FindIndex(x => x.SourceAppUserModelId == now?.SourceAppUserModelId));
             previous = _selected;
+            previousExplicit = _selectedExplicit;
             target = all[((i + Math.Sign(step == 0 ? 1 : step)) % all.Count + all.Count) % all.Count].SourceAppUserModelId;
             _selected = target;
             _selectedExplicit = false;
@@ -175,7 +179,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         catch
         {
             // the new player could not be read: keep the pair that is published (snapshot A, controls A)
-            lock (_selectGate) { if (_selected == target) _selected = previous; }
+            lock (_selectGate) { if (_selected == target) { _selected = previous; _selectedExplicit = previousExplicit; } }
             try { await Poll(); } catch { }
             _selectingApp = false;
             return false;
@@ -183,7 +187,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         if (_snap?.SourceId != target)
         {
             // the snapshot did not switch to the picked player: do not leave the controls on another one
-            lock (_selectGate) { if (_selected == target) _selected = previous; }
+            lock (_selectGate) { if (_selected == target) { _selected = previous; _selectedExplicit = previousExplicit; } }
             try { await Poll(); } catch { }
             _selectingApp = false;
             return false;
