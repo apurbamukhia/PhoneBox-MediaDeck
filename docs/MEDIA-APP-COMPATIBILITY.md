@@ -19,7 +19,8 @@ active player advertises those capabilities. The phone displays metadata and art
 existing system volume and per-application audio controls remain separate from transport controls.
 
 The Now Playing app counter opens an exact app picker. Windows also retains artwork-swipe cycling through
-eligible sessions. Windows selects a Global System Media Transport Controls session by its app user-model ID; Linux
+eligible sessions. The picker lists apps with an OS media session, not every installed app: a player appears once it
+publishes a session. Windows selects a Global System Media Transport Controls session by its app user-model ID; Linux
 selects an MPRIS player through `playerctl`. An explicit picker choice overrides the automatic follow/ignore filter
 until that player disappears. macOS currently exposes the system Now Playing source and does not yet implement exact
 app selection.
