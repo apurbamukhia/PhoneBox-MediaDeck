@@ -82,8 +82,9 @@ internal static class MediaApps
     internal const int NoneCounts = -1;
 
     /// <summary>
-    /// The player Now playing follows: the one picked by a swipe while it is still there and counts, else the system's
-    /// current one if it counts, else the first in <paramref name="players"/> (the system's order) that counts. An index
+    /// The player Now playing follows: an explicit app-picker choice while it is still there (even if filtered out),
+    /// else the one picked by a swipe while it still counts, else the system's current one if it counts, else the first
+    /// in <paramref name="players"/> (the system's order) that counts. An index
     /// into <paramref name="players"/>, <see cref="CurrentOne"/> or <see cref="NoneCounts"/>. Two players can share a
     /// key (two windows or profiles of a browser): where the current one has the key asked for, it is the one.
     /// </summary>
