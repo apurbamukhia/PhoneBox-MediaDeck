@@ -563,6 +563,7 @@ public sealed class MediaMonitor : BackgroundService
     private string? _readPlayer;
     // An explicit app-picker choice takes precedence over automatic follow rules until that player disappears.
     private volatile string? _selectedPlayer;
+    private volatile bool _selectingPlayerApp;
     private volatile bool _readFailed;
 
     /// <summary>
@@ -1476,12 +1477,22 @@ public sealed class MediaMonitor : BackgroundService
         if (!Players().Any(p => string.Equals(p.Key, target, StringComparison.OrdinalIgnoreCase))) return false;
         var previous = _selectedPlayer;
         _selectedPlayer = target;
-        try { await Poll(); }
-        catch { _selectedPlayer = previous; return false; }
-        if (string.Equals(MediaApps.BaseKey(_readPlayer), target, StringComparison.OrdinalIgnoreCase)) return true;
-        _selectedPlayer = previous;
-        try { await Poll(); } catch { }
-        return false;
+        _selectingPlayerApp = true;
+        try
+        {
+            await Poll();
+            if (string.Equals(MediaApps.BaseKey(_readPlayer), target, StringComparison.OrdinalIgnoreCase)) return true;
+            _selectedPlayer = previous;
+            try { await Poll(); } catch { }
+            return false;
+        }
+        catch
+        {
+            _selectedPlayer = previous;
+            try { await Poll(); } catch { }
+            return false;
+        }
+        finally { _selectingPlayerApp = false; }
     }
 
     /// <summary>Swiping between players is Windows only for now.</summary>
@@ -1510,6 +1521,7 @@ public sealed class MediaMonitor : BackgroundService
 
     public async Task<bool> Control(string action, long? ms)
     {
+        if (_selectingPlayerApp) return false;
         await RefreshIfIdle(); // which player to ask comes from the last reading
         // one look at the player on screen, for the check and the command alike: a reading in between must not turn the
         // command into one for playerctl's default player, which may be one that doesn't count
@@ -1556,6 +1568,7 @@ public sealed class MediaMonitor : BackgroundService
 
     public async Task<bool> PauseAsync()
     {
+        if (_selectingPlayerApp) return false;
         await RefreshIfIdle();
         // one read: the snapshot that says it plays and the player paused are the same one
         var shown = _shown;
