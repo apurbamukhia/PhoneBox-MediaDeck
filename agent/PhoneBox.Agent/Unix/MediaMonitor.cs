@@ -1458,6 +1458,9 @@ public sealed class MediaMonitor : BackgroundService
         return SniffImageMime(slice) is { } mime ? new AlbumArt(slice.ToArray(), mime) : null;
     }
 
+    /// <summary>Exact app selection is not implemented by the Unix monitor yet.</summary>
+    public Task<bool> SelectApp(string appId) => Task.FromResult(false);
+
     /// <summary>Swiping between players is Windows only for now.</summary>
     public Task<bool> Select(int step) => Task.FromResult(false);
 
