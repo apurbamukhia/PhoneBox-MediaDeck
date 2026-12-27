@@ -366,6 +366,8 @@ public sealed class MediaMonitor : BackgroundService
             if (!_readFailed) _readPlayer = null;
             return (null, "");
         }
+        if (_selectedPlayer is { } selected && !string.Equals(MediaApps.BaseKey(f[0]), selected, StringComparison.OrdinalIgnoreCase))
+            _selectedPlayer = null; // the explicitly chosen player went away; return to automatic follow
         _readPlayer = f[0];
         long Us(string s) => long.TryParse(s, out var v) ? v / 1000 : 0;
         var lengthMs = MprisLengthMs(f[6]);
