@@ -15,6 +15,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
     private long _revision;
     // the player picked by a swipe on Now Playing (its app id); null: Windows' current one
     private volatile string? _selected;
+    private volatile bool _selectedExplicit;
     private volatile bool _selectingApp;
 
     public AlbumArt? Art => _art.Current;
@@ -103,7 +104,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         var all = _mgr.GetSessions().ToList();
         // the current session is the one returned where it is the pick: two sessions can share an app id, and Observe
         // compares by reference
-        var i = MediaApps.Pick(apps, all.Select(Of).ToList(), _selected, current is null ? null : Of(current));
+        var i = MediaApps.Pick(apps, all.Select(Of).ToList(), _selected, current is null ? null : Of(current), _selectedExplicit);
         var picked = i == MediaApps.CurrentOne ? current : i >= 0 ? all[i] : null;
         // the picked player closed, or no longer counts: back to Windows' choice among the ones that do
         if (_selected is { } id && picked?.SourceAppUserModelId != id) _selected = null;
@@ -128,6 +129,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
             if (!(_mgr.GetSessions().Any(s => string.Equals(s.SourceAppUserModelId, target, StringComparison.Ordinal)))) return false;
             previous = _selected;
             _selected = target;
+            _selectedExplicit = true;
         }
         _selectingApp = true; // reject transport commands during the snapshot/control-target handoff
         Interlocked.Increment(ref _revision);
@@ -165,6 +167,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
             previous = _selected;
             target = all[((i + Math.Sign(step == 0 ? 1 : step)) % all.Count + all.Count) % all.Count].SourceAppUserModelId;
             _selected = target;
+            _selectedExplicit = false;
         }
         _selectingApp = true;
         Interlocked.Increment(ref _revision);
