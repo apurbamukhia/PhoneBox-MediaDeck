@@ -125,6 +125,10 @@ public sealed partial class ControlDeck
     internal static bool MediaVolumeAllowed(AgentConfig cfg) =>
         cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type == "media" && w.Bool("volume") == true);
 
+    /// <summary>Whether an enabled Now Playing widget allows choosing which computer media session it follows.</summary>
+    internal static bool MediaSelectionAllowed(AgentConfig cfg) =>
+        cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type == "media");
+
     /// <summary>Sets the playing app's volume (level, or op = up / down / mute). NoSession when it has no session of its
     /// own; Failed when its session exists but the mixer refused the change (the caller must not fall back to master).</summary>
     public MediaVolumeResult SetMediaAppVolume(MediaSnapshot? media, int? level, string? op)
