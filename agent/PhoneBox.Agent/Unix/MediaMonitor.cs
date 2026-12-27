@@ -610,7 +610,7 @@ public sealed class MediaMonitor : BackgroundService
         return string.Join('\n', kept);
     }
 
-    /// <summary>The players this computer has now, for Settings to offer (GET /api/media/apps, local only).</summary>
+    /// <summary>The active or supported running media apps for Settings and the phone's app picker.</summary>
     public IReadOnlyList<(string Key, string Name)> Players()
     {
         if (OperatingSystem.IsMacOS())
