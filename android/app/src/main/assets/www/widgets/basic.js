@@ -949,8 +949,9 @@ W.media = {
         box.classList.toggle('playing', m.playing);
         q('.m-app-name').textContent = m.app || tp('Media');
         const canSwitch = !m.phone && m.players > 1;
-        counter.textContent = canSwitch ? `‹ ${(m.playerIndex || 0) + 1} / ${m.players} ›` : '';
-        counter.hidden = !canSwitch;
+        const canPick = !m.phone;
+        counter.textContent = canSwitch ? `‹ ${(m.playerIndex || 0) + 1} / ${m.players} ›` : (canPick ? '⌄' : '');
+        counter.hidden = !canPick;
         top.style.touchAction = canSwitch ? 'pan-y' : '';
         sourceIcon.innerHTML = sourceIcons[m.app] || '';
         showTitle(m.idle ? t('w.nothingPlaying') : (m.title || tp('Unknown track')));
