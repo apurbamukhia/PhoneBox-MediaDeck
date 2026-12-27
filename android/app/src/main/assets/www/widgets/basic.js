@@ -414,7 +414,7 @@ W.media = {
     let switching = false;
     const selectPlayer = async (step) => {
       const m = current();
-      if (switching || !perApp || !m || m.phone || !(m.players > 1)) { setTop(0, 1, 220); return; }
+      if (switching || !m || m.phone || !(m.players > 1)) { setTop(0, 1, 220); return; }
       switching = true;
       haptic();
       const w = Math.max(120, top.getBoundingClientRect().width);
@@ -434,7 +434,7 @@ W.media = {
     // Tap the player counter for an exact app picker; swiping the artwork still cycles in order.
     counter.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (switching || !perApp || !current() || current().phone) return;
+      if (switching || !current() || current().phone) return;
       let picker = appRow.querySelector('.m-app-picker');
       if (picker) { picker.remove(); return; }
       picker = h('select', 'm-app-picker');
@@ -517,7 +517,7 @@ W.media = {
     top.addEventListener('pointerdown', (e) => { if (!switching) swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false }; });
     top.addEventListener('pointermove', (e) => {
       const m = current();
-      if (!swipe || swipe.id !== e.pointerId || !perApp || !(m?.players > 1) || m?.phone) return;
+      if (!swipe || swipe.id !== e.pointerId || !(m?.players > 1) || m?.phone) return;
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
       if (!swipe.dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) swipe.dragging = true;
       if (swipe.dragging) setTop(dx, Math.max(.35, 1 - Math.abs(dx) / 300), 0);
@@ -946,7 +946,7 @@ W.media = {
         }
         box.classList.toggle('playing', m.playing);
         q('.m-app-name').textContent = m.app || tp('Media');
-        const canSwitch = perApp && !m.phone && m.players > 1;
+        const canSwitch = !m.phone && m.players > 1;
         counter.textContent = canSwitch ? `‹ ${(m.playerIndex || 0) + 1} / ${m.players} ›` : '';
         counter.hidden = !canSwitch;
         top.style.touchAction = canSwitch ? 'pan-y' : '';
