@@ -2364,7 +2364,7 @@ app.MapPost("/api/media/select", async (int? step, MediaMonitor media, ControlDe
 });
 
 // Select one exact app session from the local app picker. The snapshot and subsequent transport controls switch together.
-app.MapPost("/api/media/select-app/{key}", async (string key, MediaMonitor media, ControlDeck deck, ConfigStore cfg) =>
+app.MapPost("/api/media/select-app", async (string key, MediaMonitor media, ControlDeck deck, ConfigStore cfg) =>
 {
     if (!ControlDeck.MediaVolumeAllowed(cfg.Get())) return Results.NotFound();
     var ok = await media.SelectApp(key);
