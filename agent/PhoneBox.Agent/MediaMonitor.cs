@@ -117,6 +117,34 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
     }
 
     /// <summary>Shows the next (step 1) or previous (step -1) player that has a media session, in Windows' order.</summary>
+    /// <summary>Selects an exact media-session app id. Controls and the published snapshot then refer to that same session.</summary>
+    public async Task<bool> SelectApp(string appId)
+    {
+        if (_mgr is null || string.IsNullOrWhiteSpace(appId) || appId.Length > 512) return false;
+        var target = appId.Trim();
+        string? previous;
+        lock (_selectGate)
+        {
+            if (!Counted().Any(s => string.Equals(s.SourceAppUserModelId, target, StringComparison.Ordinal))) return false;
+            previous = _selected;
+            _selected = target;
+        }
+        Interlocked.Increment(ref _revision);
+        try { await Poll(); }
+        catch
+        {
+            lock (_selectGate) { if (_selected == target) _selected = previous; }
+            return false;
+        }
+        if (!string.Equals(_snap?.SourceId, target, StringComparison.Ordinal))
+        {
+            lock (_selectGate) { if (_selected == target) _selected = previous; }
+            try { await Poll(); } catch { }
+            return false;
+        }
+        return true;
+    }
+
     public async Task<bool> Select(int step)
     {
         if (_mgr is null) return false;
