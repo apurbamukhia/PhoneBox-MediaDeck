@@ -2357,7 +2357,7 @@ app.MapPost("/api/media/{action}", async (string action, long? ms, MediaMonitor 
 app.MapPost("/api/media/select", async (int? step, MediaMonitor media, ControlDeck deck, ConfigStore cfg) =>
 {
     // the same opt-in as the volume row: only while an enabled Now Playing widget allows controlling the player
-    if (!ControlDeck.MediaVolumeAllowed(cfg.Get())) return Results.NotFound();
+    if (!ControlDeck.MediaSelectionAllowed(cfg.Get())) return Results.NotFound();
     var ok = await media.Select(step ?? 1);
     if (ok) StateSignal.Poke();
     return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
@@ -2366,7 +2366,7 @@ app.MapPost("/api/media/select", async (int? step, MediaMonitor media, ControlDe
 // Select one exact app session from the local app picker. The snapshot and subsequent transport controls switch together.
 app.MapPost("/api/media/select-app", async (string key, MediaMonitor media, ControlDeck deck, ConfigStore cfg) =>
 {
-    if (!ControlDeck.MediaVolumeAllowed(cfg.Get())) return Results.NotFound();
+    if (!ControlDeck.MediaSelectionAllowed(cfg.Get())) return Results.NotFound();
     var ok = await media.SelectApp(key);
     if (ok) StateSignal.Poke();
     return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
