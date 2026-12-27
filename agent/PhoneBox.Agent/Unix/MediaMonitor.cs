@@ -89,7 +89,6 @@ public sealed class MediaMonitor : BackgroundService
     private string _macKey = "";
     // the Mac app itself (Chrome), also while a YouTube tab's reading names the track's source (YouTube) as its app
     private string _macAppName = "";
-    private (string Key, string Name)? _macSeen; // the last app the Mac's Now Playing named, for Settings to offer
     private (string Key, string Name)? _macSystemSeen; // last app exposed by the system Now Playing session
     private volatile string? _macSelectedApp; // Spotify/Music selected explicitly through AppleScript
     private volatile string? _macSelectedSystemKey; // selected system Now Playing source (usually a browser app)
@@ -282,11 +281,8 @@ public sealed class MediaMonitor : BackgroundService
                 var appName = _macAppName.Length > 0 ? _macAppName : snap.App;
                 // offered by the name the Mac shows: the AppleScript reading, when Now Playing has none, knows the app by
                 // that name only (no bundle id), so a choice by name holds for both readings
-                if (OperatingSystem.IsMacOS())
-                {
-                    _macSeen = (key.Length > 0 ? key : appName, appName);
-                    if (_macSystemMedia) _macSystemSeen = (key.Length > 0 ? key : appName, appName);
-                }
+                if (OperatingSystem.IsMacOS() && _macSystemMedia)
+                    _macSystemSeen = (key.Length > 0 ? key : appName, appName);
                 if (_macSelectedSystemKey is { } selectedSystem && _macSystemMedia
                     && !string.Equals(_macKey, selectedSystem, StringComparison.OrdinalIgnoreCase))
                     _macSelectedSystemKey = null; // the selected system session changed or disappeared
@@ -623,7 +619,6 @@ public sealed class MediaMonitor : BackgroundService
             foreach (var app in new[] { "Spotify", "Music" })
                 if (IsRunning(app)) apps.Add((app, app));
             if (_macSystemSeen is { } system && !apps.Any(a => a.Key == system.Key)) apps.Add(system);
-            if (_macSeen is { } seen && !apps.Any(a => a.Key == seen.Key)) apps.Add(seen);
             return apps;
         }
         if (Sh.Which("playerctl") is null) return [];
