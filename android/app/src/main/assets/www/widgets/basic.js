@@ -440,7 +440,7 @@ W.media = {
       picker = h('select', 'm-app-picker');
       picker.setAttribute('aria-label', t('w.upNext'));
       picker.style.cssText = 'max-width: min(52vw, 220px); min-width: 0; margin-left: 6px; padding: 4px 6px; border-radius: 7px; color: inherit; background: var(--card-bg, #222); border: 1px solid currentColor; font: inherit';
-      picker.add(new Option(tp('Choose app'), ''));
+      picker.add(new Option(tp('Source'), ''));
       counter.after(picker);
       try {
         const data = await api('/media/apps', 'GET');
