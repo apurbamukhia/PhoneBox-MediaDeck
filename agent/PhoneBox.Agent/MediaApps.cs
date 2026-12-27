@@ -82,22 +82,22 @@ internal static class MediaApps
     internal const int NoneCounts = -1;
 
     /// <summary>
-    /// The player Now playing follows: an explicit app-picker choice while it is still there (even if filtered out),
-    /// else the one picked by a swipe while it still counts, else the system's current one if it counts, else the first
+    /// The player Now playing follows: the one explicitly picked in the app picker while it is there (even if filtered
+    /// out), else the one picked by a swipe while it still counts, else the system's current one if it counts, else the first
     /// in <paramref name="players"/> (the system's order) that counts. An index
     /// into <paramref name="players"/>, <see cref="CurrentOne"/> or <see cref="NoneCounts"/>. Two players can share a
     /// key (two windows or profiles of a browser): where the current one has the key asked for, it is the one.
     /// </summary>
     internal static int Pick(MediaAppsConfig? c, IReadOnlyList<(string Key, string Name)> players, string? selectedKey,
-        (string Key, string Name)? current)
+        (string Key, string Name)? current, bool explicitSelection = false)
     {
         bool Ok((string Key, string Name) p) => Counts(c, p.Key, p.Name);
         if (selectedKey is not null)
         {
-            // An explicit choice in the Now Playing app picker overrides the follow/ignore filter. The filter still
-            // governs automatic selection and cycling; it must not make an app in the picker impossible to choose.
-            if (current is { } cur && cur.Key == selectedKey) return CurrentOne;
-            for (var i = 0; i < players.Count; i++) if (players[i].Key == selectedKey) return i;
+            // A deliberate app-picker choice overrides the follow/ignore filter. A swipe selection still follows it.
+            if (current is { } cur && cur.Key == selectedKey && (explicitSelection || Ok(cur))) return CurrentOne;
+            for (var i = 0; i < players.Count; i++)
+                if (players[i].Key == selectedKey && (explicitSelection || Ok(players[i]))) return i;
         }
         if (current is { } now && Ok(now)) return CurrentOne;
         if (!Filters(c)) return NoneCounts; // every app counts and the system has no current one
