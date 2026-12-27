@@ -2361,6 +2361,15 @@ app.MapPost("/api/media/select", async (int? step, MediaMonitor media, ControlDe
     return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
 });
 
+// Select one exact app session from the local app picker. The snapshot and subsequent transport controls switch together.
+app.MapPost("/api/media/select-app/{key}", async (string key, MediaMonitor media, ControlDeck deck, ConfigStore cfg) =>
+{
+    if (!ControlDeck.MediaVolumeAllowed(cfg.Get())) return Results.NotFound();
+    var ok = await media.SelectApp(key);
+    if (ok) StateSignal.Poke();
+    return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
+});
+
 // Now Playing's volume row: the playing app's own volume in the mixer (Chrome for a YouTube video, Spotify for
 // Spotify), not the whole computer's. A player without its own mixer session falls back to the master volume.
 app.MapPost("/api/media/volume", (int? level, string? op, MediaMonitor media, ControlDeck deck, AudioControl audio, ConfigStore cfg) =>
