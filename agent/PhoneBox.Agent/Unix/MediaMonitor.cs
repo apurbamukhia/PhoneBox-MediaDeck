@@ -92,6 +92,7 @@ public sealed class MediaMonitor : BackgroundService
     private (string Key, string Name)? _macSeen; // the last app the Mac's Now Playing named, for Settings to offer
     private (string Key, string Name)? _macSystemSeen; // last app exposed by the system Now Playing session
     private volatile string? _macSelectedApp; // Spotify/Music selected explicitly through AppleScript
+    private volatile string? _macSelectedSystemKey; // selected system Now Playing source (usually a browser app)
     // the last reading found only players that don't count: play/pause then sends nothing (the system would pick one of them)
     private volatile bool _leftOut, _linuxLeftOut;
     /// <summary>The last reading found players, but none that counts: a control then asks none of them.</summary>
@@ -104,6 +105,9 @@ public sealed class MediaMonitor : BackgroundService
     private bool ShownCounts() =>
         _shown is not { } shown
         || _selectedPlayer is { } selected && string.Equals(MediaApps.BaseKey(shown.Player), selected, StringComparison.OrdinalIgnoreCase)
+        || _macSelectedApp is { } selectedApp && string.Equals(shown.Snap.App, selectedApp, StringComparison.OrdinalIgnoreCase)
+        || _macSelectedSystemKey is { } selectedSystem && shown.MacSystem
+            && string.Equals(_macSystemSeen?.Key, selectedSystem, StringComparison.OrdinalIgnoreCase)
         || MediaApps.Counts(_config?.Get().MediaApps, [shown.Player, shown.Snap.App]);
     private DateTimeOffset _macSourceAt;
 
@@ -283,7 +287,15 @@ public sealed class MediaMonitor : BackgroundService
                     _macSeen = (key.Length > 0 ? key : appName, appName);
                     if (_macSystemMedia) _macSystemSeen = (key.Length > 0 ? key : appName, appName);
                 }
-                if (!MediaApps.Counts(_config?.Get().MediaApps, [key, appName, snap.App])) { snap = null; art = ""; leftOut = true; }
+                if (_macSelectedSystemKey is { } selectedSystem && _macSystemMedia
+                    && !string.Equals(_macKey, selectedSystem, StringComparison.OrdinalIgnoreCase))
+                    _macSelectedSystemKey = null; // the selected system session changed or disappeared
+                var explicitlySelected = _macSelectedApp is { } selectedApp
+                    && string.Equals(snap.SourceId, selectedApp, StringComparison.OrdinalIgnoreCase)
+                    || _macSelectedSystemKey is { } selectedKey
+                    && _macSystemMedia && string.Equals(key, selectedKey, StringComparison.OrdinalIgnoreCase);
+                if (!explicitlySelected && !MediaApps.Counts(_config?.Get().MediaApps, [key, appName, snap.App]))
+                { snap = null; art = ""; leftOut = true; }
             }
             // a reading that failed again found nothing out: what the last one knew stands
             _leftOut = leftOut || (snap is null && _readFailed && _leftOut);
@@ -1505,13 +1517,19 @@ public sealed class MediaMonitor : BackgroundService
         if (OperatingSystem.IsMacOS())
         {
             var previousMac = _macSelectedApp;
+            var previousSystem = _macSelectedSystemKey;
             var selectingSystem = _macSystemSeen is { } system && string.Equals(system.Key, target, StringComparison.OrdinalIgnoreCase);
             if (target is "Spotify" or "Music")
             {
                 if (!IsRunning(target)) return false;
                 _macSelectedApp = target;
+                _macSelectedSystemKey = null;
             }
-            else if (selectingSystem) _macSelectedApp = null;
+            else if (selectingSystem)
+            {
+                _macSelectedApp = null;
+                _macSelectedSystemKey = target;
+            }
             else return false;
             _selectingPlayerApp = true;
             try
@@ -1522,12 +1540,14 @@ public sealed class MediaMonitor : BackgroundService
                     : string.Equals(_snap?.SourceId, target, StringComparison.OrdinalIgnoreCase);
                 if (selectedOk) return true;
                 _macSelectedApp = previousMac;
+                _macSelectedSystemKey = previousSystem;
                 try { await Poll(); } catch { }
                 return false;
             }
             catch
             {
                 _macSelectedApp = previousMac;
+                _macSelectedSystemKey = previousSystem;
                 try { await Poll(); } catch { }
                 return false;
             }
