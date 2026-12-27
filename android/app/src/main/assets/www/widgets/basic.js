@@ -451,13 +451,15 @@ W.media = {
           picker.add(new Option(app.name, app.key));
         }
         const selected = current();
-        if (selected?.sourceId) picker.value = selected.sourceId;
+        const activeApp = selected?.app;
+        const activeOption = [...picker.options].find(option => option.value && option.textContent === activeApp);
+        if (activeOption) picker.value = activeOption.value;
         picker.addEventListener('change', async () => {
           const key = picker.value;
           if (!key) return;
           picker.disabled = true;
           try {
-            const res = await api('/media/select-app/' + encodeURIComponent(key), 'POST');
+            const res = await api('/media/select-app?key=' + encodeURIComponent(key), 'POST');
             if (res && typeof res === 'object' && 'media' in res) setMediaState(res.media);
             invalidateDeckState();
             emit('tick');
