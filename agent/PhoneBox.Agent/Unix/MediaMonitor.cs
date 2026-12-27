@@ -1518,7 +1518,7 @@ public sealed class MediaMonitor : BackgroundService
             {
                 await Poll();
                 var selectedOk = selectingSystem
-                    ? _macSystemMedia && string.Equals(_snap?.SourceId, target, StringComparison.OrdinalIgnoreCase)
+                    ? _macSystemMedia && string.Equals(_macKey, target, StringComparison.OrdinalIgnoreCase)
                     : string.Equals(_snap?.SourceId, target, StringComparison.OrdinalIgnoreCase);
                 if (selectedOk) return true;
                 _macSelectedApp = previousMac;
