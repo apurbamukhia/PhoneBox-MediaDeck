@@ -306,6 +306,7 @@ public sealed class MediaMonitor : BackgroundService
             // new player's artwork is still loading)
             if (snap is null)
             {
+                if (OperatingSystem.IsMacOS() && !_readFailed && !_macSystemMedia) _macSystemSeen = null;
                 // a reading that failed keeps the player on screen, unless the choice now leaves that player out
                 // (and then nothing that counts is on screen: a control asks no player)
                 if (_readFailed && !ShownCounts()) _leftOut = true;
