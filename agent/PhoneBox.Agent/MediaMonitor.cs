@@ -117,7 +117,6 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         return _mgr?.GetSessions().Where(x => MediaApps.Counts(apps, x.SourceAppUserModelId, MediaAppName.Friendly(x.SourceAppUserModelId))).ToList() ?? [];
     }
 
-    /// <summary>Shows the next (step 1) or previous (step -1) player that has a media session, in Windows' order.</summary>
     /// <summary>Selects an exact media-session app id. Controls and the published snapshot then refer to that same session.</summary>
     public async Task<bool> SelectApp(string appId)
     {
@@ -150,6 +149,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         return true;
     }
 
+    /// <summary>Shows the next (step 1) or previous (step -1) player that has a media session, in Windows' order.</summary>
     public async Task<bool> Select(int step)
     {
         if (_mgr is null) return false;
