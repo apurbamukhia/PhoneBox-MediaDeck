@@ -258,6 +258,14 @@ public sealed class MediaAppsTests : IDisposable
     }
 
     [Fact]
+    public void AppSelectionDoesNotRequireThePerAppVolumeOption()
+    {
+        var cfg = Store("""{"pages":[{"id":"home","enabled":true,"widgets":[{"id":"media","type":"media","options":{"volume":false}}]}]}""");
+        Assert.True(ControlDeck.MediaSelectionAllowed(cfg.Get()));
+        Assert.False(ControlDeck.MediaVolumeAllowed(cfg.Get()));
+    }
+
+    [Fact]
     public void TheListStaysOnThisComputer_ItIsNotInThePhonesConfig()
     {
         var cfg = Store("""{"mediaApps":{"mode":"only","apps":["SecretPlayer"]}}""");
