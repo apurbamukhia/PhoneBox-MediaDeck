@@ -15,6 +15,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
     private long _revision;
     // the player picked by a swipe on Now Playing (its app id); null: Windows' current one
     private volatile string? _selected;
+    private volatile bool _selectingApp;
 
     public AlbumArt? Art => _art.Current;
 
@@ -129,19 +130,23 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
             previous = _selected;
             _selected = target;
         }
+        _selectingApp = true; // reject transport commands during the snapshot/control-target handoff
         Interlocked.Increment(ref _revision);
         try { await Poll(); }
         catch
         {
             lock (_selectGate) { if (_selected == target) _selected = previous; }
+            _selectingApp = false;
             return false;
         }
         if (!string.Equals(_snap?.SourceId, target, StringComparison.Ordinal))
         {
             lock (_selectGate) { if (_selected == target) _selected = previous; }
             try { await Poll(); } catch { }
+            _selectingApp = false;
             return false;
         }
+        _selectingApp = false;
         return true;
     }
 
@@ -160,20 +165,24 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
             target = all[((i + Math.Sign(step == 0 ? 1 : step)) % all.Count + all.Count) % all.Count].SourceAppUserModelId;
             _selected = target;
         }
+        _selectingApp = true;
         Interlocked.Increment(ref _revision);
         try { await Poll(); }
         catch
         {
             // the new player could not be read: keep the pair that is published (snapshot A, controls A)
             lock (_selectGate) { if (_selected == target) _selected = previous; }
+            _selectingApp = false;
             return false;
         }
         if (_snap?.SourceId != target)
         {
             // the snapshot did not switch to the picked player: do not leave the controls on another one
             lock (_selectGate) { if (_selected == target) _selected = previous; }
+            _selectingApp = false;
             return false;
         }
+        _selectingApp = false;
         return true;
     }
 
@@ -238,6 +247,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
 
     public async Task<bool> Control(string action, long? ms)
     {
+        if (_selectingApp) return false;
         var s = _control;
         if (s is null)
         {
@@ -260,6 +270,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
 
     public async Task<bool> PauseAsync()
     {
+        if (_selectingApp) return false;
         var s = _control;
         if (s is null || s.GetPlaybackInfo().PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
             return false;
