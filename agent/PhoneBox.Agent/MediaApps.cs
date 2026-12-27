@@ -93,8 +93,10 @@ internal static class MediaApps
         bool Ok((string Key, string Name) p) => Counts(c, p.Key, p.Name);
         if (selectedKey is not null)
         {
-            if (current is { } cur && cur.Key == selectedKey && Ok(cur)) return CurrentOne;
-            for (var i = 0; i < players.Count; i++) if (players[i].Key == selectedKey && Ok(players[i])) return i;
+            // An explicit choice in the Now Playing app picker overrides the follow/ignore filter. The filter still
+            // governs automatic selection and cycling; it must not make an app in the picker impossible to choose.
+            if (current is { } cur && cur.Key == selectedKey) return CurrentOne;
+            for (var i = 0; i < players.Count; i++) if (players[i].Key == selectedKey) return i;
         }
         if (current is { } now && Ok(now)) return CurrentOne;
         if (!Filters(c)) return NoneCounts; // every app counts and the system has no current one
