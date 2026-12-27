@@ -172,6 +172,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         {
             // the new player could not be read: keep the pair that is published (snapshot A, controls A)
             lock (_selectGate) { if (_selected == target) _selected = previous; }
+            try { await Poll(); } catch { }
             _selectingApp = false;
             return false;
         }
@@ -179,6 +180,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         {
             // the snapshot did not switch to the picked player: do not leave the controls on another one
             lock (_selectGate) { if (_selected == target) _selected = previous; }
+            try { await Poll(); } catch { }
             _selectingApp = false;
             return false;
         }
