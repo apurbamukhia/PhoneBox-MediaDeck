@@ -1597,10 +1597,16 @@ public sealed class MediaMonitor : BackgroundService
     public async Task<bool> Control(string action, long? ms)
     {
         if (_selectingPlayerApp) return false;
-        await RefreshIfIdle(); // which player to ask comes from the last reading
-        // one look at the player on screen, for the check and the command alike: a reading in between must not turn the
-        // command into one for playerctl's default player, which may be one that doesn't count
+        var selectedSystem = OperatingSystem.IsMacOS() ? _macSelectedSystemKey : null;
+        if (selectedSystem is not null)
+        {
+            try { await Poll(); } catch { return false; } // verify the selected global Now Playing source before control
+        }
+        else await RefreshIfIdle();
+        // one look at the player on screen, for the check and the command alike
         var shown = _shown;
+        if (selectedSystem is not null && (shown is not { MacSystem: true }
+            || !string.Equals(_macKey, selectedSystem, StringComparison.OrdinalIgnoreCase))) return false;
         if (shown is null && _leftOut) return false; // only apps that don't count play: none of them is asked
         bool ok;
         if (OperatingSystem.IsMacOS())
@@ -1644,9 +1650,16 @@ public sealed class MediaMonitor : BackgroundService
     public async Task<bool> PauseAsync()
     {
         if (_selectingPlayerApp) return false;
-        await RefreshIfIdle();
+        var selectedSystem = OperatingSystem.IsMacOS() ? _macSelectedSystemKey : null;
+        if (selectedSystem is not null)
+        {
+            try { await Poll(); } catch { return false; }
+        }
+        else await RefreshIfIdle();
         // one read: the snapshot that says it plays and the player paused are the same one
         var shown = _shown;
+        if (selectedSystem is not null && (shown is not { MacSystem: true }
+            || !string.Equals(_macKey, selectedSystem, StringComparison.OrdinalIgnoreCase))) return false;
         if (shown is not { Snap.Playing: true }) return false;
         var snap = shown.Snap;
         bool ok;
