@@ -359,9 +359,9 @@ public sealed class MediaMonitor : BackgroundService
         _readFailed = IsPlayerctlCrashExit(result.ExitCode);
         if (_readFailed) RecordStoppedPlayersAfterCrash(restartFollower: true);
         // the players that don't count are left out before one is picked, so one that does can be shown instead
-        var lines = KeepCounted(result.Output, _config?.Get().MediaApps, out var leftOut);
+        var lines = KeepCounted(result.Output, _config?.Get().MediaApps, out var leftOut, _selectedPlayer);
         _linuxLeftOut = leftOut;
-        if (PickPlayer(lines, previous) is not { } f)
+        if (PickPlayer(lines, previous, _selectedPlayer) is not { } f)
         {
             if (!_readFailed) _readPlayer = null;
             return (null, "");
@@ -559,6 +559,8 @@ public sealed class MediaMonitor : BackgroundService
     /// <summary>The MPRIS player just read (playerctl's instance name, such as "firefox.instance_1_119290"), published in
     /// <see cref="_shown"/> with its snapshot (only used under _pollGate).</summary>
     private string? _readPlayer;
+    // An explicit app-picker choice takes precedence over automatic follow rules until that player disappears.
+    private volatile string? _selectedPlayer;
     private volatile bool _readFailed;
 
     /// <summary>
@@ -566,16 +568,19 @@ public sealed class MediaMonitor : BackgroundService
     /// by the player's name (<c>{{playerName}}</c>), its instance without the instance part, or the name shown for it.
     /// <paramref name="leftOut"/>: a complete line was taken out.
     /// </summary>
-    internal static string KeepCounted(string? lines, MediaAppsConfig? apps, out bool leftOut)
+    internal static string KeepCounted(string? lines, MediaAppsConfig? apps, out bool leftOut, string? selectedPlayer = null)
     {
         leftOut = false;
-        if (lines is null || !MediaApps.Filters(apps)) return lines ?? "";
+        if (lines is null || !MediaApps.Filters(apps) && selectedPlayer is null) return lines ?? "";
         var kept = new List<string>();
         foreach (var line in lines.Split('\n'))
         {
             var f = line.TrimEnd('\r').Split('\t');
+            // A deliberate selection is allowed even when the automatic follow filter excludes that app.
+            var explicitlySelected = selectedPlayer is not null && f.Length > 0
+                && string.Equals(MediaApps.BaseKey(f[0]), selectedPlayer, StringComparison.OrdinalIgnoreCase);
             // a player is listed by its instance, its name or the name shown (firefox.instance_1_23 also by firefox)
-            if (f.Length >= 9 && !MediaApps.Counts(apps, [f[0], f[8], PlayerApp(f[8])]))
+            if (f.Length >= 9 && !explicitlySelected && !MediaApps.Counts(apps, [f[0], f[8], PlayerApp(f[8])]))
             {
                 leftOut = true;
                 continue;
@@ -607,10 +612,13 @@ public sealed class MediaMonitor : BackgroundService
     /// within seconds, so it is the one picked once the shown player stops or when nothing was shown.
     /// Chromium's <c>long.MaxValue</c> length for a live stream is not a length either: see <see cref="MprisLengthMs"/>.
     /// </remarks>
-    internal static string[]? PickPlayer(string? lines, string? previous)
+    internal static string[]? PickPlayer(string? lines, string? previous, string? selected = null)
     {
         var players = (lines ?? "").Split('\n').Select(l => l.TrimEnd('\r').Split('\t')).Where(f => f.Length >= 9 && f[0].Length > 0).ToList();
         if (players.Count == 0) return null;
+        var deliberate = selected is null ? null : players.FirstOrDefault(f =>
+            string.Equals(MediaApps.BaseKey(f[0]), selected, StringComparison.OrdinalIgnoreCase));
+        if (deliberate is not null) return deliberate;
         var before = previous is null ? null : players.FirstOrDefault(f => f[0] == previous);
         var playing = players.Where(f => f[1] == "Playing").ToList();
         if (before is { } b && b[1] == "Playing") return b;
@@ -1458,8 +1466,21 @@ public sealed class MediaMonitor : BackgroundService
         return SniffImageMime(slice) is { } mime ? new AlbumArt(slice.ToArray(), mime) : null;
     }
 
-    /// <summary>Exact app selection is not implemented by the Unix monitor yet.</summary>
-    public Task<bool> SelectApp(string appId) => Task.FromResult(false);
+    /// <summary>Selects an exact MPRIS player on Linux. macOS exposes a single system Now Playing session here.</summary>
+    public async Task<bool> SelectApp(string appId)
+    {
+        if (OperatingSystem.IsMacOS() || string.IsNullOrWhiteSpace(appId) || appId.Length > 512) return false;
+        var target = MediaApps.BaseKey(appId.Trim())!;
+        if (!Players().Any(p => string.Equals(p.Key, target, StringComparison.OrdinalIgnoreCase))) return false;
+        var previous = _selectedPlayer;
+        _selectedPlayer = target;
+        try { await Poll(); }
+        catch { _selectedPlayer = previous; return false; }
+        if (string.Equals(MediaApps.BaseKey(_readPlayer), target, StringComparison.OrdinalIgnoreCase)) return true;
+        _selectedPlayer = previous;
+        try { await Poll(); } catch { }
+        return false;
+    }
 
     /// <summary>Swiping between players is Windows only for now.</summary>
     public Task<bool> Select(int step) => Task.FromResult(false);
