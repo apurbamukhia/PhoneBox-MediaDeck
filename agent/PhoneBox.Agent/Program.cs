@@ -2322,7 +2322,9 @@ app.MapGet("/api/art", (int? id, MediaMonitor media, KodiMonitor kodi, SonosMoni
 // The media apps this computer has now, for Settings › Now playing to offer as apps to follow or ignore (#1826). Only the
 // local port answers: Settings asks, no phone does, and the list is not in the state frame or the phone's config.
 app.MapGet("/api/media/apps", (HttpRequest req, MediaMonitor media) =>
-    req.HttpContext.Connection.LocalPort != Port ? Results.NotFound()
+    req.HttpContext.Connection.LocalPort != Port && !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
+        req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString())
+        ? Results.NotFound()
         : Results.Json(new { apps = media.Players().Select(p => new { key = p.Key, name = p.Name }) }));
 app.MapGet("/api/media", (HttpRequest req, MediaMonitor media, ControlDeck deck, KodiMonitor kodi, SonosMonitor sonos, ConfigStore cfg) =>
 {
