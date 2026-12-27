@@ -100,7 +100,9 @@ public sealed class MediaMonitor : BackgroundService
     /// <summary>The player on screen still counts (or none is): by its instance and its name, as KeepCounted judges it
     /// (not by the mixer session a browser's player is matched to).</summary>
     private bool ShownCounts() =>
-        _shown is not { } shown || MediaApps.Counts(_config?.Get().MediaApps, [shown.Player, shown.Snap.App]);
+        _shown is not { } shown
+        || _selectedPlayer is { } selected && string.Equals(MediaApps.BaseKey(shown.Player), selected, StringComparison.OrdinalIgnoreCase)
+        || MediaApps.Counts(_config?.Get().MediaApps, [shown.Player, shown.Snap.App]);
     private DateTimeOffset _macSourceAt;
 
     // Every reading starts nowplaying-cli or playerctl (and osascript when nothing is in Now Playing), and on macOS .NET
