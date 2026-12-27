@@ -115,6 +115,20 @@ public sealed class MediaAppsTests : IDisposable
     }
 
     [Fact]
+    public void LinuxExplicitSelectionKeepsAnAppThatTheAutomaticFilterWouldLeaveOut()
+    {
+        var lines = "spotify.instance_1\\tPaused\\tSong\\tA\\tB\\t1000\\t200000000\\t\\tspotify\\t\\n"
+            + "firefox.instance_1_23\\tPlaying\\tVideo\\tC\\tD\\t2000\\t300000000\\t\\tfirefox\\t";
+        var kept = MediaMonitor.KeepCounted(lines, Apps("except", "spotify"), out var leftOut, selectedPlayer: "spotify");
+        Assert.False(leftOut);
+        Assert.Equal("spotify.instance_1", MediaMonitor.PickPlayer(kept, "firefox.instance_1_23", "spotify")![0]);
+        // The same automatic filter still excludes Spotify when no explicit choice is active.
+        var automatic = MediaMonitor.KeepCounted(lines, Apps("except", "spotify"), out leftOut);
+        Assert.True(leftOut);
+        Assert.Equal("firefox.instance_1_23", MediaMonitor.PickPlayer(automatic, null)![0]);
+    }
+
+    [Fact]
     public void AnInstanceListedByItselfIsLeftOut_ButNotTheAppsOtherWindows()
     {
         var lines = "firefox.instance_1_23\tPlaying\tVideo\tC\tD\t2000\t300000000\t\tfirefox\t\n"
