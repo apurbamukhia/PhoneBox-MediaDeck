@@ -62,7 +62,7 @@ public sealed class MediaAppsTests : IDisposable
         (string, string) chrome = ("chrome", "Chrome"), spotify = ("Spotify.exe", "Spotify");
         Assert.Equal(1, MediaApps.Pick(except, Players, selectedKey: null, current: chrome)); // Windows' current is left out
         Assert.Equal(2, MediaApps.Pick(except, Players, selectedKey: "MSEdge", current: spotify)); // a swipe's pick stays
-        Assert.Equal(0, MediaApps.Pick(except, Players, selectedKey: "chrome", current: spotify)); // an explicit app-picker choice overrides the filter
+        Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(except, Players, selectedKey: "chrome", current: spotify)); // a swipe pick stops counting when the filter changes
         Assert.Equal(MediaApps.NoneCounts, MediaApps.Pick(Apps("only", "vlc"), Players, null, chrome)); // only apps that don't count play
         // every app counts: Windows' own choice, as before
         Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(Apps("all"), Players, null, chrome));
@@ -74,8 +74,8 @@ public sealed class MediaAppsTests : IDisposable
     {
         var onlySpotify = Apps("only", "Spotify");
         (string, string) chrome = ("chrome", "Chrome"), spotify = ("Spotify.exe", "Spotify");
-        Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: chrome));
-        Assert.Equal(0, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: spotify));
+        Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: chrome, explicitSelection: true));
+        Assert.Equal(0, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: spotify, explicitSelection: true));
         // Without an explicit selection the configured filter still governs automatic follow.
         Assert.Equal(1, MediaApps.Pick(onlySpotify, Players, selectedKey: null, current: chrome));
     }
