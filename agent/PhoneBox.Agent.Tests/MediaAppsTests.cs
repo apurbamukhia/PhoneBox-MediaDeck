@@ -62,7 +62,7 @@ public sealed class MediaAppsTests : IDisposable
         (string, string) chrome = ("chrome", "Chrome"), spotify = ("Spotify.exe", "Spotify");
         Assert.Equal(1, MediaApps.Pick(except, Players, selectedKey: null, current: chrome)); // Windows' current is left out
         Assert.Equal(2, MediaApps.Pick(except, Players, selectedKey: "MSEdge", current: spotify)); // a swipe's pick stays
-        Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(except, Players, selectedKey: "chrome", current: spotify)); // ...while it counts
+        Assert.Equal(0, MediaApps.Pick(except, Players, selectedKey: "chrome", current: spotify)); // an explicit app-picker choice overrides the filter
         Assert.Equal(MediaApps.NoneCounts, MediaApps.Pick(Apps("only", "vlc"), Players, null, chrome)); // only apps that don't count play
         // every app counts: Windows' own choice, as before
         Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(Apps("all"), Players, null, chrome));
