@@ -15,7 +15,7 @@ internal static class MediaAppName
         // Native/packaged streaming apps. Browser playback is intentionally named for its browser because the OS media
         // session APIs expose Chrome/Edge/Firefox as the owner, not the website (Netflix or Prime Video).
         if (l.Contains("netflix")) return "Netflix";
-        if (l.Contains("primevideo") || l.Contains("prime.video") || l.Contains("amazonvideo")) return "Prime Video";
+        if (l.Contains("primevideo") || l.Contains("prime.video") || l.Contains("amazonvideo") || l.Contains("amazon.avod")) return "Prime Video";
         if (l.Contains("chrome")) return "Chrome";
         if (l.Contains("firefox") || l.Contains("308046b0af4a39cb")) return "Firefox";
         // Zen, built on Firefox, reports a hash of its install folder too: F0DC299D809B9700 for the default one (#2017)
