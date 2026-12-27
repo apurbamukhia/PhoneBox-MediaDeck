@@ -431,7 +431,48 @@ W.media = {
       await wait(260);
       switching = false;
     };
-    counter.addEventListener('click', (e) => { e.stopPropagation(); selectPlayer(1); });
+    // Tap the player counter for an exact app picker; swiping the artwork still cycles in order.
+    counter.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (switching || !perApp || !current() || current().phone) return;
+      let picker = appRow.querySelector('.m-app-picker');
+      if (picker) { picker.remove(); return; }
+      picker = h('select', 'm-app-picker');
+      picker.setAttribute('aria-label', t('w.upNext'));
+      picker.style.cssText = 'max-width: min(52vw, 220px); min-width: 0; margin-left: 6px; padding: 4px 6px; border-radius: 7px; color: inherit; background: var(--card-bg, #222); border: 1px solid currentColor; font: inherit';
+      picker.add(new Option(tp('Choose app'), ''));
+      counter.after(picker);
+      try {
+        const data = await api('/media/apps', 'GET');
+        if (!picker.isConnected) return;
+        const apps = Array.isArray(data?.apps) ? data.apps : [];
+        for (const app of apps) {
+          if (!app || typeof app.key !== 'string' || typeof app.name !== 'string') continue;
+          picker.add(new Option(app.name, app.key));
+        }
+        const selected = current();
+        if (selected?.sourceId) picker.value = selected.sourceId;
+        picker.addEventListener('change', async () => {
+          const key = picker.value;
+          if (!key) return;
+          picker.disabled = true;
+          try {
+            const res = await api('/media/select-app/' + encodeURIComponent(key), 'POST');
+            if (res && typeof res === 'object' && 'media' in res) setMediaState(res.media);
+            invalidateDeckState();
+            emit('tick');
+          } catch (_) {
+            toast(tp('The computer did not answer'), 'err');
+          } finally {
+            picker.remove();
+          }
+        });
+        picker.focus();
+      } catch (_) {
+        picker.remove();
+        toast(tp('The computer did not answer'), 'err');
+      }
+    });
     // optional 🎧 at the end of the controls row: the same shared Listen player as the pc-listen widget (#1661),
     // started by this widget (the agent authorizes a media widget only with its "listen" option on) and kept
     // across pages only with its own keepPlaying option. Outside .vol so a narrow card (which hides the volume
