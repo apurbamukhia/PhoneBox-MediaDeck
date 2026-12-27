@@ -2321,9 +2321,10 @@ app.MapGet("/api/art", (int? id, MediaMonitor media, KodiMonitor kodi, SonosMoni
 // only while one does (on macOS each reading starts nowplaying-cli, #523)
 // The media apps this computer has now. Settings uses the list for follow/ignore rules; the Now Playing widget uses
 // it for its explicit app picker. The local settings page and paired phone may ask; it is never in the state frame/config.
-app.MapGet("/api/media/apps", (HttpRequest req, MediaMonitor media) =>
-    req.HttpContext.Connection.LocalPort != Port && !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
-        req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString())
+app.MapGet("/api/media/apps", (HttpRequest req, MediaMonitor media, ConfigStore cfg) =>
+    req.HttpContext.Connection.LocalPort != Port &&
+        (!ControlDeck.MediaSelectionAllowed(cfg.Get()) || !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
+            req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString()))
         ? Results.NotFound()
         : Results.Json(new { apps = media.Players().Select(p => new { key = p.Key, name = p.Name }) }));
 app.MapGet("/api/media", (HttpRequest req, MediaMonitor media, ControlDeck deck, KodiMonitor kodi, SonosMonitor sonos, ConfigStore cfg) =>
