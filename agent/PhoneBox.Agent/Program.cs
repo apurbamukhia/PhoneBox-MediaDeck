@@ -2319,8 +2319,8 @@ app.MapGet("/api/art", (int? id, MediaMonitor media, KodiMonitor kodi, SonosMoni
 
 // A Now playing or Synced lyrics widget on screen asks every few seconds: the agent reads the players every second
 // only while one does (on macOS each reading starts nowplaying-cli, #523)
-// The media apps this computer has now, for Settings › Now playing to offer as apps to follow or ignore (#1826). Only the
-// local port answers: Settings asks, no phone does, and the list is not in the state frame or the phone's config.
+// The media apps this computer has now. Settings uses the list for follow/ignore rules; the Now Playing widget uses
+// it for its explicit app picker. The local settings page and paired phone may ask; it is never in the state frame/config.
 app.MapGet("/api/media/apps", (HttpRequest req, MediaMonitor media) =>
     req.HttpContext.Connection.LocalPort != Port && !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
         req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString())
