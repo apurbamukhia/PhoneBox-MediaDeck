@@ -10,12 +10,16 @@ internal static class MediaAppName
     internal static string Friendly(string id)
     {
         var l = id.ToLowerInvariant();
-        if (l.Contains("applemusic")) return "Apple Music"; // AppleInc.AppleMusicWin_…!App, otherwise reported as "AppleInc"
+        if (l.Contains("applemusic")) return "Apple Music"; // AppleInc.AppleMusicWin_…!App
         if (l.Contains("spotify")) return "Spotify";
+        // Native/packaged streaming apps. Browser playback is intentionally named for its browser because the OS media
+        // session APIs expose Chrome/Edge/Firefox as the owner, not the website (Netflix or Prime Video).
+        if (l.Contains("netflix")) return "Netflix";
+        if (l.Contains("primevideo") || l.Contains("prime.video") || l.Contains("amazonvideo")) return "Prime Video";
         if (l.Contains("chrome")) return "Chrome";
         if (l.Contains("firefox") || l.Contains("308046b0af4a39cb")) return "Firefox";
         // Zen, built on Firefox, reports a hash of its install folder too: F0DC299D809B9700 for the default one (#2017)
-        if (l.Contains("f0dc299d809b9700") || l is "zen" or "zen.exe" || l.EndsWith("\\zen.exe")) return "Zen";
+        if (l.Contains("f0dc299d809b9700") || l is "zen" or "zen.exe" || l.EndsWith("\\\\zen.exe")) return "Zen";
         if (l.Contains("msedge")) return "Edge";
         if (l.Contains("zune") || l.Contains("media")) return "Media Player";
         // only where a word starts: a browser's id ends in a random hash that can hold the letters ("Vivaldi.Q7K2VLCAE…")
