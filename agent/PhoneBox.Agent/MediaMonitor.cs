@@ -125,7 +125,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         string? previous;
         lock (_selectGate)
         {
-            if (!Counted().Any(s => string.Equals(s.SourceAppUserModelId, target, StringComparison.Ordinal))) return false;
+            if (!(_mgr.GetSessions().Any(s => string.Equals(s.SourceAppUserModelId, target, StringComparison.Ordinal)))) return false;
             previous = _selected;
             _selected = target;
         }
