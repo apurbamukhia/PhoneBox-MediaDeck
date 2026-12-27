@@ -18,6 +18,11 @@ The existing Media Remote uses the platform media-session controls for play/paus
 active player advertises those capabilities. The phone displays metadata and artwork supplied by the player. The
 existing system volume and per-application audio controls remain separate from transport controls.
 
+The Now Playing app counter opens an exact app picker; artwork swipes continue to cycle through eligible sessions.
+Windows selects a Global System Media Transport Controls session by its app user-model ID. Linux selects an MPRIS
+player through `playerctl`. An explicit picker choice overrides the automatic follow/ignore filter until that player
+disappears. macOS currently exposes the system Now Playing source and does not yet implement exact app selection.
+
 ### Browser playback
 
 For Netflix and Prime Video in a browser, use a browser that publishes media-session metadata to the operating system.
