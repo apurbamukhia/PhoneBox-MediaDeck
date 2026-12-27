@@ -70,6 +70,17 @@ public sealed class MediaAppsTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitAppPickerSelectionOverridesTheAutomaticFollowFilter()
+    {
+        var onlySpotify = Apps("only", "Spotify");
+        (string, string) chrome = ("chrome", "Chrome"), spotify = ("Spotify.exe", "Spotify");
+        Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: chrome));
+        Assert.Equal(0, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: spotify));
+        // Without an explicit selection the configured filter still governs automatic follow.
+        Assert.Equal(1, MediaApps.Pick(onlySpotify, Players, selectedKey: null, current: chrome));
+    }
+
+    [Fact]
     public void TwoPlayersWithOneKey_TheCurrentOneIsTheOne()
     {
         // two windows (or profiles) of a browser share the app id: the current session wins, not the first with the id
