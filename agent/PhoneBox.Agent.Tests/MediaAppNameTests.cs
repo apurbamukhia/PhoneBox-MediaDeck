@@ -13,12 +13,15 @@ public sealed class MediaAppNameTests
     [InlineData("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "Media Player")]
     [InlineData("org.videolan.vlc", "VLC")]
     [InlineData("VideoLAN.VLC_paz6r1rewnh0a!App", "VLC")]
-    [InlineData(@"{6D809377-6AF0-444B-8957-A3773F02200E}\VideoLAN\VLC\vlc.exe", "VLC")]
+    [InlineData(@"\{6D809377-6AF0-444B-8957-A3773F02200E\}\VideoLAN\VLC\vlc.exe", "VLC")]
     [InlineData("Vivaldi.Q7K2VLCAEXAMPLEONLY234567Z", "Vivaldi")] // the hash only happens to hold "vlc"
     [InlineData("SomeCompany.SomePlayer!App", "SomeCompany")]
     [InlineData("F0DC299D809B9700", "Zen")] // #2017: Zen's id is a hash of its install folder, like Firefox's
     [InlineData("zen", "Zen")]
     [InlineData(@"C:\Program Files\Zen Browser\zen.exe", "Zen")]
+    [InlineData("4DF9E0F8.Netflix_mcm4njqhnhss8!Netflix.App", "Netflix")]
+    [InlineData("AmazonVideo.PrimeVideo_pn1j9h7g4p0a2!App", "Prime Video")]
+    [InlineData("com.amazon.avod", "Prime Video")]
     [InlineData("citizen", "citizen")]
     public void KnownPlayersGetTheirNameAndOthersTheirId(string id, string expected)
         => Assert.Equal(expected, MediaAppName.Friendly(id));
