@@ -711,7 +711,8 @@ public sealed class MediaMonitor : BackgroundService
         _macStreamAvailable = streamed.Available;
         var system = streamed.Available ? ReadMacSystemMedia(streamed.Json) : (legacySystem ?? (() => ReadMacSystemMedia()))();
         _macSystemMedia = system.Item1 is not null;
-        if (_macSystemMedia) return system;
+        if (_macSystemMedia)
+            return system.Item1 is { } systemSnap ? (systemSnap with { SourceId = _macKey }, system.Item2) : system;
         // the fallback only answers while Spotify or Music runs; letting osascript find that out started a process on every
         // reading, and on macOS each start leaves a WindowServer Mach port behind until the user logs out (#695)
         return FallbackAppRunning(isRunning ?? IsRunning) ? (appleScript ?? ReadMacAppleScript)() : (null, "");
