@@ -135,6 +135,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         catch
         {
             lock (_selectGate) { if (_selected == target) _selected = previous; }
+            try { await Poll(); } catch { }
             _selectingApp = false;
             return false;
         }
