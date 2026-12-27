@@ -7,11 +7,6 @@ on:
       - "ios/**"
       - "android/app/src/main/assets/www/**"
       - ".github/workflows/ios.yml"
-  pull_request:
-    paths:
-      - "ios/**"
-      - "android/app/src/main/assets/www/**"
-      - ".github/workflows/ios.yml"
   workflow_dispatch:
 
 permissions:
