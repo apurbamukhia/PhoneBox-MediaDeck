@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.8 — 2026-12-29
+
+- **Windows media app launching:** the media picker can list installed applications exposed through Start Menu shortcuts and launch the selected app. Playback control remains tied to an app's published media session; app-specific integrations are being added separately.
+
+
 ## 0.13.3 — 2026-12-27
 
 - **Permission prompts: update if you answer them on the phone** ([#2594](https://github.com/ersinkoc/phonebox/pull/2594)). A card now holds a request of up to 12,000 characters instead of 3,000, with the command's other fields, such as a request to leave the sandbox. **Show more** opens the whole text. A longer request gets no card and is asked on the computer; Pi and Gentle Shell, which don't ask there, stop it and say why. With Copilot CLI, also copy the [script](docs/COPILOT-CLI.md#1-install-the-script) again, as PhoneBox doesn't update your copy: requests an older copy may have cut are asked in Copilot CLI.
