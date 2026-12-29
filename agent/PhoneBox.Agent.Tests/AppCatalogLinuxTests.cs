@@ -52,7 +52,7 @@ public sealed class AppCatalogLinuxTests : IDisposable
         Put(dir, "org.kde.konsole.desktop", "[Desktop Entry]\nType=Application\nName=Konsole\nExec=konsole\nIcon=utilities-terminal\n");
         var path = Path.Combine(_root, "config.json");
         File.WriteAllText(path, """{"pages":[{"id":"p","enabled":true,"widgets":[{"id":"a","type":"apps"}]}]}""");
-        var catalog = new AppCatalog(new ConfigStore(path), NullLogger<AppCatalog>.Instance) { LinuxDirs = [dir], Roots = [], WarmIcons = false };
+        var catalog = new AppCatalog(new ConfigStore(path), NullLogger<AppCatalog>.Instance) { WindowsRoots = [], LinuxDirs = [dir], Roots = [], WarmIcons = false };
         var app = Assert.Single(catalog.List());
         Assert.Equal("Konsole", app.Name);
         Assert.Equal(Path.Combine(dir, "org.kde.konsole.desktop"), app.Path);
