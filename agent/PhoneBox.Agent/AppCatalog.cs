@@ -160,9 +160,9 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
             try
             {
                 using var process = Process.Start(new ProcessStartInfo(app.Path) { UseShellExecute = true, Verb = "open" });
-                var ok = process is not null;
-                log.LogInformation("app {Name} opened from the phone: {Result}", app.Name, ok ? "ok" : "failed");
-                return ok ? null : $"Could not open {app.Name}";
+                var windowsStarted = process is not null;
+                log.LogInformation("app {Name} opened from the phone: {Result}", app.Name, windowsStarted ? "ok" : "failed");
+                return windowsStarted ? null : $"Could not open {app.Name}";
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
             {
