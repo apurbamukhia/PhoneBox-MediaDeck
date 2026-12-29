@@ -263,7 +263,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         {
             // No session: send the media key instead (wakes up Spotify, for example). Not while only apps that don't count
             // have one: Windows would hand the key to one of them.
-            if (action == "playpause" && MediaApps.MediaKeyAllowed(Apps, Players())) { Keys.Tap(Keys.VK_MEDIA_PLAY_PAUSE); return true; }
+            if (action == "playpause" && MediaApps.MediaKeyAllowed(Apps, Players(), _selectedExplicit)) { Keys.Tap(Keys.VK_MEDIA_PLAY_PAUSE); return true; }
             return false;
         }
         var ok = action switch
