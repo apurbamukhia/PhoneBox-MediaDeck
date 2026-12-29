@@ -18,13 +18,14 @@ The existing Media Remote uses the platform media-session controls for play/paus
 active player advertises those capabilities. The phone displays metadata and artwork supplied by the player. The
 existing system volume and per-application audio controls remain separate from transport controls.
 
-The Now Playing app counter opens an exact app picker. Windows also retains artwork-swipe cycling through
-eligible sessions. The picker lists active media sessions and supported running players, not every installed app.
-Windows selects a Global System Media Transport Controls session by its app user-model ID; Linux
-selects an MPRIS player through `playerctl`. An explicit picker choice overrides the automatic follow/ignore filter
-until that player disappears. macOS can select its current system Now Playing source and running Spotify/Music apps
-through AppleScript. It cannot independently enumerate or select arbitrary browser tabs or other apps that do not expose
-their own per-app media controls.
+The Now Playing app counter separates **Active players** from **Installed apps — launch**. Active-player choices bind the
+snapshot and transport controls to that exact published session. Installed-app choices launch the selected application;
+launching does not itself create a media session or guarantee playback has started. Once the app publishes a session, it
+appears under Active players and can be selected. Windows discovers shortcuts in the user's and common Start Menus;
+macOS discovers `.app` bundles; Linux discovers the desktop launchers shown by the desktop environment. Windows uses
+Global System Media Transport Controls session IDs, Linux selects an MPRIS player through `playerctl`, and macOS uses
+its Now Playing source. Windows also retains artwork-swipe cycling through eligible active sessions. An explicit active-
+player choice overrides the automatic follow/ignore filter until that player disappears.
 
 ### Browser playback
 
