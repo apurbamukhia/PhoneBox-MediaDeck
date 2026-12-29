@@ -434,7 +434,7 @@ W.media = {
     // Tap the player counter for an exact app picker; swiping the artwork still cycles in order.
     counter.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (switching || !current() || current().phone) return;
+      if (switching || current()?.phone) return;
       let picker = appRow.querySelector('.m-app-picker');
       if (picker) { picker.remove(); return; }
       picker = h('select', 'm-app-picker');
@@ -443,12 +443,30 @@ W.media = {
       picker.add(new Option(window.PhoneBoxI18n?.tc?.('Source') || 'Source', ''));
       counter.after(picker);
       try {
-        const data = await api('/media/apps', 'GET');
+        const [data, installed] = await Promise.all([
+          api('/media/apps', 'GET'),
+          api('/media/installed-apps', 'GET').catch(() => null),
+        ]);
         if (!picker.isConnected) return;
         const apps = Array.isArray(data?.apps) ? data.apps : [];
-        for (const app of apps) {
-          if (!app || typeof app.key !== 'string' || typeof app.name !== 'string') continue;
-          picker.add(new Option(app.name, app.key));
+        if (apps.length) {
+          const activeGroup = h('optgroup');
+          activeGroup.label = t('w.nowPlaying') || 'Active players';
+          picker.add(activeGroup);
+          for (const app of apps) {
+            if (!app || typeof app.key !== 'string' || typeof app.name !== 'string') continue;
+            activeGroup.append(new Option(app.name, app.key));
+          }
+        }
+        const installedApps = Array.isArray(installed?.apps) ? installed.apps : [];
+        if (installedApps.length) {
+          const installedGroup = h('optgroup');
+          installedGroup.label = 'Installed apps — launch';
+          picker.add(installedGroup);
+          for (const app of installedApps) {
+            if (!app || typeof app.id !== 'string' || typeof app.name !== 'string') continue;
+            installedGroup.append(new Option(app.name, 'launch:' + app.id));
+          }
         }
         const selected = current();
         const activeApp = selected?.app;
@@ -459,10 +477,16 @@ W.media = {
           if (!key) return;
           picker.disabled = true;
           try {
-            const res = await api('/media/select-app?key=' + encodeURIComponent(key), 'POST');
-            if (res && typeof res === 'object' && 'media' in res) setMediaState(res.media);
-            invalidateDeckState();
-            emit('tick');
+            if (key.startsWith('launch:')) {
+              const id = key.slice(7);
+              await api('/media/launch?id=' + encodeURIComponent(id), 'POST');
+              toast('Opened ' + picker.selectedOptions[0]?.textContent, 'ok');
+            } else {
+              const res = await api('/media/select-app?key=' + encodeURIComponent(key), 'POST');
+              if (res && typeof res === 'object' && 'media' in res) setMediaState(res.media);
+              invalidateDeckState();
+              emit('tick');
+            }
           } catch (_) {
             toast(tp('The computer did not answer'), 'err');
           } finally {
