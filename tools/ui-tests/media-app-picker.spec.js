@@ -64,7 +64,7 @@ test('tap app counter to select an exact computer media app, independent of volu
   await counter.click();
   const picker = root.locator('.m-app-picker');
   await expect(picker).toBeVisible();
-  await expect(picker.locator('option')).toHaveCount(3);
+  await expect(picker.locator('option')).toHaveCount(4);
   await picker.selectOption('chrome');
   await expect.poll(() => page.evaluate(() => window.__mediaCalls)).toHaveLength(1);
   const calls = await page.evaluate(() => window.__mediaCalls);
