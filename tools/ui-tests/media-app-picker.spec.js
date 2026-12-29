@@ -23,12 +23,20 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.onAppPause(true);
     window.__mediaCalls = [];
+    window.__mediaLaunchCalls = [];
     const original = window.fetch.bind(window);
     window.fetch = (url, opts = {}) => {
       const path = String(url);
       if (path.includes('/media/apps')) return Promise.resolve(new Response(JSON.stringify({
         apps: [{ key: 'Spotify.exe', name: 'Spotify' }, { key: 'chrome', name: 'Chrome' }],
       }), { headers: { 'Content-Type': 'application/json' } }));
+      if (path.includes('/media/installed-apps')) return Promise.resolve(new Response(JSON.stringify({
+        supported: true, apps: [{ id: 'vlc-shortcut-id', name: 'VLC' }],
+      }), { headers: { 'Content-Type': 'application/json' } }));
+      if (path.includes('/media/launch')) {
+        window.__mediaLaunchCalls.push({ url: path, method: opts.method });
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } }));
+      }
       if (path.includes('/media/select-app')) {
         window.__mediaCalls.push({ url: path, method: opts.method });
         return Promise.resolve(new Response(JSON.stringify({ ok: true, media: {
@@ -63,4 +71,18 @@ test('tap app counter to select an exact computer media app, independent of volu
   expect(calls[0].method).toBe('POST');
   expect(new URL(calls[0].url, 'http://localhost').searchParams.get('key')).toBe('chrome');
   await expect(root.locator('.m-app-name')).toHaveText('Chrome');
+});
+
+
+test('installed app selection launches the chosen app instead of selecting another media session', async ({ page }) => {
+  const root = page.locator('[data-id="media-app-picker"]');
+  await root.locator('.m-players').click();
+  const picker = root.locator('.m-app-picker');
+  await expect(picker.locator('option')).toHaveCount(4);
+  await picker.selectOption('launch:vlc-shortcut-id');
+  await expect.poll(() => page.evaluate(() => window.__mediaLaunchCalls)).toHaveLength(1);
+  const calls = await page.evaluate(() => window.__mediaLaunchCalls);
+  expect(calls[0].method).toBe('POST');
+  expect(new URL(calls[0].url, 'http://localhost').searchParams.get('id')).toBe('vlc-shortcut-id');
+  await expect(root.locator('.m-app-name')).toHaveText('Spotify');
 });
