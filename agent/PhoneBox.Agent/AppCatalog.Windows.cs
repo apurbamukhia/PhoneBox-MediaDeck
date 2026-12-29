@@ -11,6 +11,8 @@ public sealed partial class AppCatalog
 
     internal static List<WindowsShortcut> ReadWindowsShortcuts(IEnumerable<string> roots)
     {
+        // The user Start Menu is enumerated before the common Start Menu. Deduplicate by display name so the
+        // same application installed for one user and for all users appears only once in the picker.
         var found = new Dictionary<string, WindowsShortcut>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -37,7 +39,7 @@ public sealed partial class AppCatalog
                 if (name.Contains("uninstall", StringComparison.OrdinalIgnoreCase) ||
                     name.Contains("readme", StringComparison.OrdinalIgnoreCase)) continue;
                 var full = System.IO.Path.GetFullPath(file);
-                found.TryAdd(full, new WindowsShortcut(full, name));
+                found.TryAdd(name, new WindowsShortcut(full, name));
             }
         }
         return found.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
