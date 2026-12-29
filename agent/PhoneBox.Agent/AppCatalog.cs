@@ -10,8 +10,8 @@ public sealed record AppEntry(string Id, string Name, string Path);
 /// <summary>
 /// The applications installed on the computer, for the All apps widget: the list, their icons and opening one.
 /// The phone only ever sends an app's id; the agent looks it up in its own scan, so a request cannot name a path or a
-/// command. Opening apps is allowed only while an All apps widget is on one of the pages. macOS (app bundles) and Linux
-/// (the menu's launchers, see AppCatalog.Linux.cs).
+/// command. Opening apps is allowed only while an All apps widget is on one of the pages. Windows uses Start Menu
+/// shortcuts, macOS uses app bundles and Linux uses the menu's launchers.
 /// </summary>
 public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> log)
 {
@@ -40,12 +40,17 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
     /// <summary>Linux: each launcher's icon name, by app id, from the last scan.</summary>
     private Dictionary<string, string?> _linuxIcons = [];
 
+    /// <summary>Windows Start Menu folders. Injectable so discovery can be tested without the host's applications.</summary>
+    internal IReadOnlyList<string> WindowsRoots { get; init; } = OperatingSystem.IsWindows()
+        ? [Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)]
+        : [];
+
     /// <summary>Folders scanned for .app bundles (top level and one folder deep, e.g. /Applications/Utilities).</summary>
     internal IReadOnlyList<string> Roots { get; init; } = OperatingSystem.IsMacOS()
         ? ["/Applications", "/System/Applications", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications")]
         : [];
 
-    public static bool Supported => OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
+    public static bool Supported => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
 
     /// <summary>Convert all icons in the background after a scan (off in tests, which scan fake bundles).</summary>
     internal bool WarmIcons { get; init; } = true;
@@ -78,6 +83,12 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
     {
         var found = new Dictionary<string, AppEntry>(StringComparer.Ordinal);
         var icons = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (OperatingSystem.IsWindows() || WindowsRoots.Count > 0)
+            foreach (var shortcut in ReadWindowsShortcuts(WindowsRoots))
+            {
+                var entry = new AppEntry(IdOf(shortcut.Path), shortcut.Name, shortcut.Path);
+                found.TryAdd(entry.Id, entry);
+            }
         if (OperatingSystem.IsLinux() || LinuxDirs is not null)
             foreach (var l in ReadLaunchers(LinuxDirs ?? LinuxRoots(), Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"), Language()))
             {
@@ -98,7 +109,7 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
             _linuxIcons = icons;
             _scannedAt = Environment.TickCount64;
         }
-        if (Supported && WarmIcons && Interlocked.CompareExchange(ref _warming, 1, 0) == 0)
+        if ((OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()) && WarmIcons && Interlocked.CompareExchange(ref _warming, 1, 0) == 0)
             _ = Task.Run(async () => { try { await WarmIconsAsync(list); } finally { Volatile.Write(ref _warming, 0); } });
     }
 
@@ -139,9 +150,26 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
     /// <summary>Opens (or brings forward) an app from the last scan; returns an error message, or null when it worked.</summary>
     public string? Open(string id, CancellationToken ct = default)
     {
-        if (!Supported) return "Opening apps is supported on macOS and Linux only";
+        if (!Supported) return "Opening installed apps is not supported on this computer";
         if (!OpenAllowed()) return "Add an All apps widget to a page to open apps from the phone";
         if (Find(id) is not { } app) return "Unknown app";
+        if (OperatingSystem.IsWindows())
+        {
+            if (!File.Exists(app.Path)) return $"{app.Name} is no longer installed";
+            if (ct.IsCancellationRequested) return "Launch cancelled";
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(app.Path) { UseShellExecute = true, Verb = "open" });
+                var ok = process is not null;
+                log.LogInformation("app {Name} opened from the phone: {Result}", app.Name, ok ? "ok" : "failed");
+                return ok ? null : $"Could not open {app.Name}";
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+            {
+                log.LogDebug("app {Name} launch failed: {Message}", app.Name, ex.Message);
+                return $"Could not open {app.Name}";
+            }
+        }
         if (OperatingSystem.IsLinux())
         {
             if (!File.Exists(app.Path)) return $"{app.Name} is no longer installed";
