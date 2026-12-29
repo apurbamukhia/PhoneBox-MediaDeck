@@ -32,7 +32,7 @@ public sealed partial class AppCatalog
             foreach (var file in files.Order(StringComparer.OrdinalIgnoreCase))
             {
                 var name = System.IO.Path.GetFileNameWithoutExtension(file).Trim();
-                if (name.Length == 0 || name.StartsWith('.', StringComparison.Ordinal)) continue;
+                if (name.Length == 0 || name.StartsWith(".", StringComparison.Ordinal)) continue;
                 // Start Menu folders contain help links and uninstallers as well as applications.
                 if (name.Contains("uninstall", StringComparison.OrdinalIgnoreCase) ||
                     name.Contains("readme", StringComparison.OrdinalIgnoreCase)) continue;
