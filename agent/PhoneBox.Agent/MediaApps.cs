@@ -73,8 +73,8 @@ internal static class MediaApps
     /// count is there, since the system would hand the key to it. With no player at all the key goes out as before (a player
     /// the system does not list, such as one that has just been closed).
     /// </summary>
-    internal static bool MediaKeyAllowed(MediaAppsConfig? c, IEnumerable<(string Key, string Name)> players) =>
-        !Filters(c) || !players.Any(p => !Counts(c, p.Key, p.Name));
+    internal static bool MediaKeyAllowed(MediaAppsConfig? c, IEnumerable<(string Key, string Name)> players, bool explicitSelection = false) =>
+        !explicitSelection && (!Filters(c) || !players.Any(p => !Counts(c, p.Key, p.Name)));
 
     /// <summary><see cref="Pick"/>: the system's current player.</summary>
     internal const int CurrentOne = -2;
