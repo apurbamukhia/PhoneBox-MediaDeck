@@ -148,10 +148,10 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..16];
 
     /// <summary>Opens (or brings forward) an app from the last scan; returns an error message, or null when it worked.</summary>
-    public string? Open(string id, CancellationToken ct = default)
+    public string? Open(string id, CancellationToken ct = default, bool mediaSelection = false)
     {
         if (!Supported) return "Opening installed apps is not supported on this computer";
-        if (!OpenAllowed()) return "Add an All apps widget to a page to open apps from the phone";
+        if (!OpenAllowed() && !mediaSelection) return "Add an All apps widget to a page to open apps from the phone";
         if (Find(id) is not { } app) return "Unknown app";
         if (OperatingSystem.IsWindows())
         {
