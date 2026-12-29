@@ -98,6 +98,7 @@ public sealed class MediaAppsTests : IDisposable
         Assert.True(MediaApps.MediaKeyAllowed(Apps("except", "chrome"), [])); // a player Windows doesn't list
         Assert.True(MediaApps.MediaKeyAllowed(Apps("all"), [("chrome", "Chrome")]));
         Assert.True(MediaApps.MediaKeyAllowed(Apps("only"), [("chrome", "Chrome")])); // nothing checked: every app counts
+        Assert.False(MediaApps.MediaKeyAllowed(Apps("all"), [], explicitSelection: true)); // never redirect an explicit app choice to another player
     }
 
     [Fact]
