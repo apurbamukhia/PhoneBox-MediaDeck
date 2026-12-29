@@ -114,4 +114,41 @@ public sealed class AppCatalogTests : IDisposable
         var catalog = new AppCatalog(Config("apps"), NullLogger<AppCatalog>.Instance) { LinuxDirs = [], WarmIcons = false, Roots = [Path.Combine(_dir, "nope")] };
         Assert.Empty(catalog.List());
     }
+
+    [Fact]
+    public void WindowsCatalogListsOnlyStartMenuShortcutsAndDeduplicatesSharedEntries()
+    {
+        var user = Path.Combine(_dir, "user-start");
+        var common = Path.Combine(_dir, "common-start");
+        Directory.CreateDirectory(Path.Combine(user, "Programs", "Tools"));
+        Directory.CreateDirectory(common);
+        File.WriteAllText(Path.Combine(user, "Programs", "Tools", "VLC.lnk"), "fixture");
+        File.WriteAllText(Path.Combine(common, "VLC.lnk"), "shared fixture");
+        File.WriteAllText(Path.Combine(common, "Uninstall VLC.lnk"), "ignored");
+        File.WriteAllText(Path.Combine(common, "Readme.lnk"), "ignored");
+        File.WriteAllText(Path.Combine(common, "Browser.url"), "not a shortcut");
+
+        var entries = AppCatalog.ReadWindowsShortcuts([user, common]);
+        var vlc = Assert.Single(entries);
+        Assert.Equal("VLC", vlc.Name);
+        Assert.Equal(Path.Combine(user, "Programs", "Tools", "VLC.lnk"), vlc.Path);
+    }
+
+    [Fact]
+    public void WindowsCatalogUsesAnOpaqueIdRatherThanAcceptingAPath()
+    {
+        var root = Path.Combine(_dir, "start");
+        Directory.CreateDirectory(root);
+        var shortcut = Path.Combine(root, "Player.lnk");
+        File.WriteAllText(shortcut, "fixture");
+        var catalog = new AppCatalog(Config("apps"), NullLogger<AppCatalog>.Instance)
+        {
+            WindowsRoots = [root], LinuxDirs = [], Roots = [], WarmIcons = false,
+        };
+        var app = Assert.Single(catalog.List());
+        Assert.Equal("Player", app.Name);
+        Assert.Equal(AppCatalog.IdOf(shortcut), app.Id);
+        Assert.Same(app, catalog.Find(app.Id));
+        Assert.Null(catalog.Find(shortcut));
+    }
 }
