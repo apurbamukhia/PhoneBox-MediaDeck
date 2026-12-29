@@ -2327,6 +2327,24 @@ app.MapGet("/api/media/apps", (HttpRequest req, MediaMonitor media, ConfigStore 
             req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString()))
         ? Results.NotFound()
         : Results.Json(new { apps = media.Players().Select(p => new { key = p.Key, name = p.Name }) }));
+// Installed-app discovery for the media picker. Unlike /api/media/apps, this lists launchable apps, not active sessions.
+app.MapGet("/api/media/installed-apps", (HttpRequest req, AppCatalog apps, ConfigStore cfg) =>
+    req.HttpContext.Connection.LocalPort != Port &&
+        (!ControlDeck.MediaSelectionAllowed(cfg.Get()) || !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
+            req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString()))
+        ? Results.NotFound()
+        : Results.Json(new { supported = AppCatalog.Supported, apps = apps.List().Select(a => new { id = a.Id, name = a.Name }) }));
+app.MapPost("/api/media/launch", (HttpRequest req, string id, AppCatalog apps, ConfigStore cfg, CancellationToken ct) =>
+{
+    if (!ControlDeck.MediaSelectionAllowed(cfg.Get()) ||
+        (req.HttpContext.Connection.LocalPort != Port && !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
+            req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString())))
+        return Results.NotFound();
+    return apps.Open(id, ct, mediaSelection: true) is { } error
+        ? Results.BadRequest(new { error })
+        : Results.Ok(new { ok = true });
+});
+
 app.MapGet("/api/media", (HttpRequest req, MediaMonitor media, ControlDeck deck, KodiMonitor kodi, SonosMonitor sonos, ConfigStore cfg) =>
 {
     kodi.Want();
