@@ -11,6 +11,7 @@ internal static class MediaAppName
     {
         var l = id.ToLowerInvariant();
         if (l.Contains("applemusic")) return "Apple Music"; // AppleInc.AppleMusicWin_…!App
+        if (l.Contains("amazonmobilellc.amazonmusic") || l is "amazon music" or "amazon music.exe") return "Amazon Music"; // AMAZONMOBILELLC.AMAZONMUSIC (#2763); its process has the space
         if (l.Contains("spotify")) return "Spotify";
         // Native/packaged streaming apps. Browser playback is intentionally named for its browser because the OS media
         // session APIs expose Chrome/Edge/Firefox as the owner, not the website (Netflix or Prime Video).
@@ -24,6 +25,13 @@ internal static class MediaAppName
         if (l.Contains("zune") || l.Contains("media")) return "Media Player";
         // only where a word starts: a browser's id ends in a random hash that can hold the letters ("Vivaldi.Q7K2VLCAE…")
         if (System.Text.RegularExpressions.Regex.IsMatch(l, "(?<![a-z0-9])vlc")) return "VLC";
+        return Plain(id);
+    }
+
+    /// <summary>The name an app without a friendly one goes by, from its ID. The app choice also knows a player by this, so a
+    /// name saved before the player got a friendly one still counts (#2763).</summary>
+    internal static string Plain(string id)
+    {
         // a packaged app's family name ("Claude_pzs8sxrjxfjjc"): the name without its publisher hash
         var family = System.Text.RegularExpressions.Regex.Match(id.Split('!')[0], @"\A([^\\/_]+)_[a-z0-9]{13}\z");
         if (family.Success) return family.Groups[1].Value; // keep the publisher: two apps with the same suffix stay distinct for lyric offsets

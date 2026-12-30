@@ -26,7 +26,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         (s.SourceAppUserModelId, MediaAppName.Friendly(s.SourceAppUserModelId));
 
     /// <summary>Whether an app (its media session's id) counts for Now playing.</summary>
-    internal bool Counts(string id) => MediaApps.Counts(Apps, id, MediaAppName.Friendly(id));
+    internal bool Counts(string id) => MediaApps.Counts(Apps, [id, MediaAppName.Friendly(id), MediaAppName.Plain(id)]);
 
     /// <summary>The apps with a media session now, for Settings to offer (GET /api/media/apps, local only).</summary>
     public IReadOnlyList<(string Key, string Name)> Players()
@@ -65,6 +65,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         finally
         {
             if (_mgr is not null) _mgr.CurrentSessionChanged -= SessionChanged;
+            _mgr = null; // a run after this one asks again and listens again (Supervised)
             Observe(null);
             _art.Clear();
         }
@@ -115,7 +116,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
     private List<GlobalSystemMediaTransportControlsSession> Counted()
     {
         var apps = Apps;
-        return _mgr?.GetSessions().Where(x => MediaApps.Counts(apps, x.SourceAppUserModelId, MediaAppName.Friendly(x.SourceAppUserModelId))).ToList() ?? [];
+        return _mgr?.GetSessions().Where(x => MediaApps.Counts(apps, [x.SourceAppUserModelId, MediaAppName.Friendly(x.SourceAppUserModelId), MediaAppName.Plain(x.SourceAppUserModelId)])).ToList() ?? [];
     }
 
     /// <summary>Selects an exact media-session app id. Controls and the published snapshot then refer to that same session.</summary>
