@@ -4,7 +4,8 @@
 
 - **MediaDeck Android package identity:** uses a separate application ID (`net.oxog.phonebox.mediadeck`, version code `94`) and USB provider authority (`net.oxog.phonebox.mediadeck.usb`) so MediaDeck can coexist alongside the original PhoneBox installation.
 - **Desktop agent version alignment:** aligns the agent version (`0.13.9`) and `ZstdSharp.Port` dependency (`0.9.1`) with upstream `0.13.9`.
-- **Exact media app selection & launching:** preserves explicit player selection without silent global media-key fallback, and exposes installed Start Menu applications for launching from the Now Playing picker.
+- **Exact media app selection & launching:** preserves explicit player selection without silently redirecting to another player or global media key when the selected player stops, keeps the app picker available when no media session is active, and exposes installed Start Menu applications for launching from the Now Playing picker.
+- **Synced lyrics & playback improvements:** adds word-level timing support for local `.lrc` files, tracks zero-duration players that report a live position, keeps the playback position slider following the player after a seek, and recognizes Amazon Music alongside plain app-name aliases.
 
 ## 0.13.8 — 2026-12-29
 
