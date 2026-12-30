@@ -78,6 +78,8 @@ public sealed class MediaAppsTests : IDisposable
         Assert.Equal(0, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: spotify, explicitSelection: true));
         // Without an explicit selection the configured filter still governs automatic follow.
         Assert.Equal(1, MediaApps.Pick(onlySpotify, Players, selectedKey: null, current: chrome));
+        // When an explicitly selected player disappears, do not silently redirect to another active player.
+        Assert.Equal(MediaApps.NoneCounts, MediaApps.Pick(Apps("all"), Players, selectedKey: "vlc", current: spotify, explicitSelection: true));
     }
 
     [Fact]
@@ -127,6 +129,8 @@ public sealed class MediaAppsTests : IDisposable
         var automatic = MediaMonitor.KeepCounted(lines, Apps("except", "spotify"), out leftOut);
         Assert.True(leftOut);
         Assert.Equal("firefox.instance_1_23", MediaMonitor.PickPlayer(automatic, null)![0]);
+        // When an explicitly selected player disappears, do not silently redirect to another MPRIS player.
+        Assert.Null(MediaMonitor.PickPlayer(kept, "firefox.instance_1_23", "vlc"));
     }
 
     [Fact]

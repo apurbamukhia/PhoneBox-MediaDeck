@@ -961,8 +961,9 @@ W.media = {
           endScrub(false);
           box.classList.remove('playing');
           q('.m-app-name').textContent = tp('Media');
-          counter.textContent = '';
-          counter.hidden = true;
+          const canPickIdle = source !== 'phone';
+          counter.textContent = canPickIdle ? '⌄' : '';
+          counter.hidden = !canPickIdle;
           top.style.touchAction = '';
           sourceIcon.replaceChildren();
           showTitle(t('w.nothingPlaying'));

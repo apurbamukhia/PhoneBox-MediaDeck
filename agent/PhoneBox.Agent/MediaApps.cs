@@ -94,10 +94,11 @@ internal static class MediaApps
         bool Ok((string Key, string Name) p) => Counts(c, p.Key, p.Name);
         if (selectedKey is not null)
         {
-            // A deliberate app-picker choice overrides the follow/ignore filter. A swipe selection still follows it.
+            // A deliberate app-picker choice overrides the follow/ignore filter and never redirects to another player.
             if (current is { } cur && cur.Key == selectedKey && (explicitSelection || Ok(cur))) return CurrentOne;
             for (var i = 0; i < players.Count; i++)
                 if (players[i].Key == selectedKey && (explicitSelection || Ok(players[i]))) return i;
+            if (explicitSelection) return NoneCounts;
         }
         if (current is { } now && Ok(now)) return CurrentOne;
         if (!Filters(c)) return NoneCounts; // every app counts and the system has no current one

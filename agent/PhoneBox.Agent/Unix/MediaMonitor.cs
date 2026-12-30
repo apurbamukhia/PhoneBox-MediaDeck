@@ -383,8 +383,6 @@ public sealed class MediaMonitor : BackgroundService
             if (!_readFailed) _readPlayer = null;
             return (null, "");
         }
-        if (_selectedPlayer is { } selected && !string.Equals(MediaApps.BaseKey(f[0]), selected, StringComparison.OrdinalIgnoreCase))
-            _selectedPlayer = null; // the explicitly chosen player went away; return to automatic follow
         _readPlayer = f[0];
         long Us(string s) => long.TryParse(s, out var v) ? v / 1000 : 0;
         var lengthMs = MprisLengthMs(f[6]);
@@ -643,9 +641,8 @@ public sealed class MediaMonitor : BackgroundService
     {
         var players = (lines ?? "").Split('\n').Select(l => l.TrimEnd('\r').Split('\t')).Where(f => f.Length >= 9 && f[0].Length > 0).ToList();
         if (players.Count == 0) return null;
-        var deliberate = selected is null ? null : players.FirstOrDefault(f =>
-            string.Equals(MediaApps.BaseKey(f[0]), selected, StringComparison.OrdinalIgnoreCase));
-        if (deliberate is not null) return deliberate;
+        if (selected is not null)
+            return players.FirstOrDefault(f => string.Equals(MediaApps.BaseKey(f[0]), selected, StringComparison.OrdinalIgnoreCase));
         var before = previous is null ? null : players.FirstOrDefault(f => f[0] == previous);
         var playing = players.Where(f => f[1] == "Playing").ToList();
         if (before is { } b && b[1] == "Playing") return b;
@@ -1608,7 +1605,7 @@ public sealed class MediaMonitor : BackgroundService
         var shown = _shown;
         if (selectedSystem is not null && (shown is not { MacSystem: true }
             || !string.Equals(_macKey, selectedSystem, StringComparison.OrdinalIgnoreCase))) return false;
-        if (shown is null && _leftOut) return false; // only apps that don't count play: none of them is asked
+        if (shown is null && (_leftOut || _selectedPlayer is not null || _macSelectedApp is not null)) return false; // never redirect an explicit choice or ignored player to a default player
         bool ok;
         if (OperatingSystem.IsMacOS())
         {

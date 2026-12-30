@@ -86,3 +86,19 @@ test('installed app selection launches the chosen app instead of selecting anoth
   expect(new URL(calls[0].url, 'http://localhost').searchParams.get('id')).toBe('vlc-shortcut-id');
   await expect(root.locator('.m-app-name')).toHaveText('Spotify');
 });
+
+test('app picker stays available when no media session is active so installed apps can still be launched', async ({ page }) => {
+  await page.evaluate(async () => {
+    const main = await import('/panel/main.js');
+    main.applyState({ ts: 9e12, evSeq: 1, media: null });
+  });
+  const root = page.locator('[data-id="media-app-picker"]');
+  await expect(root.locator('.m-title')).toHaveText('Nothing playing');
+  const counter = root.locator('.m-players');
+  await expect(counter).toBeVisible();
+  await counter.click();
+  const picker = root.locator('.m-app-picker');
+  await expect(picker).toBeVisible();
+  await picker.selectOption('launch:vlc-shortcut-id');
+  await expect.poll(() => page.evaluate(() => window.__mediaLaunchCalls)).toHaveLength(1);
+});

@@ -107,8 +107,9 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         // compares by reference
         var i = MediaApps.Pick(apps, all.Select(Of).ToList(), _selected, current is null ? null : Of(current), _selectedExplicit);
         var picked = i == MediaApps.CurrentOne ? current : i >= 0 ? all[i] : null;
-        // the picked player closed, or no longer counts: back to Windows' choice among the ones that do
-        if (_selected is { } id && picked?.SourceAppUserModelId != id) _selected = null;
+        // A swipe pick clears when that player closes or stops counting. An explicit picker choice stays pinned so
+        // stopping that app never silently redirects controls to another player or global media keys.
+        if (!_selectedExplicit && _selected is { } id && picked?.SourceAppUserModelId != id) _selected = null;
         return picked; // null while only apps that don't count play: as if nothing played
     }
 
