@@ -89,7 +89,9 @@ public sealed class MediaMonitor : BackgroundService
     private string _macKey = "";
     // the Mac app itself (Chrome), also while a YouTube tab's reading names the track's source (YouTube) as its app
     private string _macAppName = "";
-    private (string Key, string Name)? _macSeen; // the last app the Mac's Now Playing named, for Settings to offer
+    private (string Key, string Name)? _macSystemSeen; // last app exposed by the system Now Playing session
+    private volatile string? _macSelectedApp; // Spotify/Music selected explicitly through AppleScript
+    private volatile string? _macSelectedSystemKey; // selected system Now Playing source (usually a browser app)
     // the last reading found only players that don't count: play/pause then sends nothing (the system would pick one of them)
     private volatile bool _leftOut, _linuxLeftOut;
     /// <summary>The last reading found players, but none that counts: a control then asks none of them.</summary>
@@ -100,7 +102,12 @@ public sealed class MediaMonitor : BackgroundService
     /// <summary>The player on screen still counts (or none is): by its instance and its name, as KeepCounted judges it
     /// (not by the mixer session a browser's player is matched to).</summary>
     private bool ShownCounts() =>
-        _shown is not { } shown || MediaApps.Counts(_config?.Get().MediaApps, [shown.Player, shown.Snap.App]);
+        _shown is not { } shown
+        || _selectedPlayer is { } selected && string.Equals(MediaApps.BaseKey(shown.Player), selected, StringComparison.OrdinalIgnoreCase)
+        || _macSelectedApp is { } selectedApp && string.Equals(shown.Snap.App, selectedApp, StringComparison.OrdinalIgnoreCase)
+        || _macSelectedSystemKey is { } selectedSystem && shown.MacSystem
+            && string.Equals(_macSystemSeen?.Key, selectedSystem, StringComparison.OrdinalIgnoreCase)
+        || MediaApps.Counts(_config?.Get().MediaApps, [shown.Player, shown.Snap.App]);
     private DateTimeOffset _macSourceAt;
 
     // Every reading starts nowplaying-cli or playerctl (and osascript when nothing is in Now Playing), and on macOS .NET
@@ -274,8 +281,17 @@ public sealed class MediaMonitor : BackgroundService
                 var appName = _macAppName.Length > 0 ? _macAppName : snap.App;
                 // offered by the name the Mac shows: the AppleScript reading, when Now Playing has none, knows the app by
                 // that name only (no bundle id), so a choice by name holds for both readings
-                if (OperatingSystem.IsMacOS()) _macSeen = (appName, appName);
-                if (!MediaApps.Counts(_config?.Get().MediaApps, [key, appName, snap.App])) { snap = null; art = ""; leftOut = true; }
+                if (OperatingSystem.IsMacOS() && _macSystemMedia)
+                    _macSystemSeen = (key.Length > 0 ? key : appName, appName);
+                if (_macSelectedSystemKey is { } selectedSystem && _macSystemMedia
+                    && !string.Equals(_macKey, selectedSystem, StringComparison.OrdinalIgnoreCase))
+                    _macSelectedSystemKey = null; // the selected system session changed or disappeared
+                var explicitlySelected = _macSelectedApp is { } selectedApp
+                    && string.Equals(snap.SourceId, selectedApp, StringComparison.OrdinalIgnoreCase)
+                    || _macSelectedSystemKey is { } selectedKey
+                    && _macSystemMedia && string.Equals(key, selectedKey, StringComparison.OrdinalIgnoreCase);
+                if (!explicitlySelected && !MediaApps.Counts(_config?.Get().MediaApps, [key, appName, snap.App]))
+                { snap = null; art = ""; leftOut = true; }
             }
             // a reading that failed again found nothing out: what the last one knew stands
             _leftOut = leftOut || (snap is null && _readFailed && _leftOut);
@@ -286,6 +302,7 @@ public sealed class MediaMonitor : BackgroundService
             // new player's artwork is still loading)
             if (snap is null)
             {
+                if (OperatingSystem.IsMacOS() && !_readFailed && !_macSystemMedia) _macSystemSeen = null;
                 // a reading that failed keeps the player on screen, unless the choice now leaves that player out
                 // (and then nothing that counts is on screen: a control asks no player)
                 if (_readFailed && !ShownCounts()) _leftOut = true;
@@ -359,9 +376,9 @@ public sealed class MediaMonitor : BackgroundService
         _readFailed = IsPlayerctlCrashExit(result.ExitCode);
         if (_readFailed) RecordStoppedPlayersAfterCrash(restartFollower: true);
         // the players that don't count are left out before one is picked, so one that does can be shown instead
-        var lines = KeepCounted(result.Output, _config?.Get().MediaApps, out var leftOut);
+        var lines = KeepCounted(result.Output, _config?.Get().MediaApps, out var leftOut, _selectedPlayer);
         _linuxLeftOut = leftOut;
-        if (PickPlayer(lines, previous) is not { } f)
+        if (PickPlayer(lines, previous, _selectedPlayer) is not { } f)
         {
             if (!_readFailed) _readPlayer = null;
             return (null, "");
@@ -559,6 +576,9 @@ public sealed class MediaMonitor : BackgroundService
     /// <summary>The MPRIS player just read (playerctl's instance name, such as "firefox.instance_1_119290"), published in
     /// <see cref="_shown"/> with its snapshot (only used under _pollGate).</summary>
     private string? _readPlayer;
+    // An explicit app-picker choice takes precedence over automatic follow rules until that player disappears.
+    private volatile string? _selectedPlayer;
+    private volatile bool _selectingPlayerApp;
     private volatile bool _readFailed;
 
     /// <summary>
@@ -566,16 +586,19 @@ public sealed class MediaMonitor : BackgroundService
     /// by the player's name (<c>{{playerName}}</c>), its instance without the instance part, or the name shown for it.
     /// <paramref name="leftOut"/>: a complete line was taken out.
     /// </summary>
-    internal static string KeepCounted(string? lines, MediaAppsConfig? apps, out bool leftOut)
+    internal static string KeepCounted(string? lines, MediaAppsConfig? apps, out bool leftOut, string? selectedPlayer = null)
     {
         leftOut = false;
-        if (lines is null || !MediaApps.Filters(apps)) return lines ?? "";
+        if (lines is null || !MediaApps.Filters(apps) && selectedPlayer is null) return lines ?? "";
         var kept = new List<string>();
         foreach (var line in lines.Split('\n'))
         {
             var f = line.TrimEnd('\r').Split('\t');
+            // A deliberate selection is allowed even when the automatic follow filter excludes that app.
+            var explicitlySelected = selectedPlayer is not null && f.Length > 0
+                && string.Equals(MediaApps.BaseKey(f[0]), selectedPlayer, StringComparison.OrdinalIgnoreCase);
             // a player is listed by its instance, its name or the name shown (firefox.instance_1_23 also by firefox)
-            if (f.Length >= 9 && !MediaApps.Counts(apps, [f[0], f[8], PlayerApp(f[8])]))
+            if (f.Length >= 9 && !explicitlySelected && !MediaApps.Counts(apps, [f[0], f[8], PlayerApp(f[8])]))
             {
                 leftOut = true;
                 continue;
@@ -585,10 +608,17 @@ public sealed class MediaMonitor : BackgroundService
         return string.Join('\n', kept);
     }
 
-    /// <summary>The players this computer has now, for Settings to offer (GET /api/media/apps, local only).</summary>
+    /// <summary>The active or supported running media apps for Settings and the phone's app picker.</summary>
     public IReadOnlyList<(string Key, string Name)> Players()
     {
-        if (OperatingSystem.IsMacOS()) return _macSeen is { } seen ? [seen] : [];
+        if (OperatingSystem.IsMacOS())
+        {
+            var apps = new List<(string Key, string Name)>();
+            foreach (var app in new[] { "Spotify", "Music" })
+                if (IsRunning(app)) apps.Add((app, app));
+            if (_macSystemSeen is { } system && !apps.Any(a => string.Equals(a.Name, system.Name, StringComparison.OrdinalIgnoreCase))) apps.Add(system);
+            return apps;
+        }
         if (Sh.Which("playerctl") is null) return [];
         return (Sh.Run("playerctl", "-l") ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)
             .Select(l => MediaApps.BaseKey(l)!).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -607,10 +637,12 @@ public sealed class MediaMonitor : BackgroundService
     /// within seconds, so it is the one picked once the shown player stops or when nothing was shown.
     /// Chromium's <c>long.MaxValue</c> length for a live stream is not a length either: see <see cref="MprisLengthMs"/>.
     /// </remarks>
-    internal static string[]? PickPlayer(string? lines, string? previous)
+    internal static string[]? PickPlayer(string? lines, string? previous, string? selected = null)
     {
         var players = (lines ?? "").Split('\n').Select(l => l.TrimEnd('\r').Split('\t')).Where(f => f.Length >= 9 && f[0].Length > 0).ToList();
         if (players.Count == 0) return null;
+        if (selected is not null)
+            return players.FirstOrDefault(f => string.Equals(MediaApps.BaseKey(f[0]), selected, StringComparison.OrdinalIgnoreCase));
         var before = previous is null ? null : players.FirstOrDefault(f => f[0] == previous);
         var playing = players.Where(f => f[1] == "Playing").ToList();
         if (before is { } b && b[1] == "Playing") return b;
@@ -658,13 +690,26 @@ public sealed class MediaMonitor : BackgroundService
         CancellationToken ct,
         Func<(MediaSnapshot?, string)>? legacySystem = null,
         Func<string, bool>? isRunning = null,
-        Func<(MediaSnapshot?, string)>? appleScript = null)
+        Func<(MediaSnapshot?, string)>? appleScript = null,
+        Func<string, (MediaSnapshot?, string)>? readApp = null)
     {
+        var running = isRunning ?? IsRunning;
+        if (_macSelectedApp is { } selected)
+        {
+            if (running(selected))
+            {
+                _macSystemMedia = false;
+                var chosen = (readApp ?? ReadMacAppleScriptApp)(selected);
+                return chosen.Item1 is { } snap ? (snap with { SourceId = selected }, chosen.Item2) : chosen;
+            }
+            _macSelectedApp = null; // return to the system's current media session when the app closes
+        }
         var streamed = await _macMedia.ReadAsync(ct);
         _macStreamAvailable = streamed.Available;
         var system = streamed.Available ? ReadMacSystemMedia(streamed.Json) : (legacySystem ?? (() => ReadMacSystemMedia()))();
         _macSystemMedia = system.Item1 is not null;
-        if (_macSystemMedia) return system;
+        if (_macSystemMedia)
+            return system.Item1 is { } systemSnap ? (systemSnap with { SourceId = _macKey }, system.Item2) : system;
         // the fallback only answers while Spotify or Music runs; letting osascript find that out started a process on every
         // reading, and on macOS each start leaves a WindowServer Mach port behind until the user logs out (#695)
         return FallbackAppRunning(isRunning ?? IsRunning) ? (appleScript ?? ReadMacAppleScript)() : (null, "");
@@ -1458,6 +1503,71 @@ public sealed class MediaMonitor : BackgroundService
         return SniffImageMime(slice) is { } mime ? new AlbumArt(slice.ToArray(), mime) : null;
     }
 
+    /// <summary>Selects an exact MPRIS player on Linux. macOS exposes a single system Now Playing session here.</summary>
+    public async Task<bool> SelectApp(string appId)
+    {
+        if (string.IsNullOrWhiteSpace(appId) || appId.Length > 512) return false;
+        var target = MediaApps.BaseKey(appId.Trim())!;
+        if (OperatingSystem.IsMacOS())
+        {
+            var previousMac = _macSelectedApp;
+            var previousSystem = _macSelectedSystemKey;
+            var selectingSystem = _macSystemSeen is { } system && string.Equals(system.Key, target, StringComparison.OrdinalIgnoreCase);
+            if (target is "Spotify" or "Music")
+            {
+                if (!IsRunning(target)) return false;
+                _macSelectedApp = target;
+                _macSelectedSystemKey = null;
+            }
+            else if (selectingSystem)
+            {
+                _macSelectedApp = null;
+                _macSelectedSystemKey = target;
+            }
+            else return false;
+            _selectingPlayerApp = true;
+            try
+            {
+                await Poll();
+                var selectedOk = selectingSystem
+                    ? _macSystemMedia && string.Equals(_macKey, target, StringComparison.OrdinalIgnoreCase)
+                    : string.Equals(_snap?.SourceId, target, StringComparison.OrdinalIgnoreCase);
+                if (selectedOk) return true;
+                _macSelectedApp = previousMac;
+                _macSelectedSystemKey = previousSystem;
+                try { await Poll(); } catch { }
+                return false;
+            }
+            catch
+            {
+                _macSelectedApp = previousMac;
+                _macSelectedSystemKey = previousSystem;
+                try { await Poll(); } catch { }
+                return false;
+            }
+            finally { _selectingPlayerApp = false; }
+        }
+        if (!Players().Any(p => string.Equals(p.Key, target, StringComparison.OrdinalIgnoreCase))) return false;
+        var previous = _selectedPlayer;
+        _selectedPlayer = target;
+        _selectingPlayerApp = true;
+        try
+        {
+            await Poll();
+            if (string.Equals(MediaApps.BaseKey(_readPlayer), target, StringComparison.OrdinalIgnoreCase)) return true;
+            _selectedPlayer = previous;
+            try { await Poll(); } catch { }
+            return false;
+        }
+        catch
+        {
+            _selectedPlayer = previous;
+            try { await Poll(); } catch { }
+            return false;
+        }
+        finally { _selectingPlayerApp = false; }
+    }
+
     /// <summary>Swiping between players is Windows only for now.</summary>
     public Task<bool> Select(int step) => Task.FromResult(false);
 
@@ -1484,11 +1594,18 @@ public sealed class MediaMonitor : BackgroundService
 
     public async Task<bool> Control(string action, long? ms)
     {
-        await RefreshIfIdle(); // which player to ask comes from the last reading
-        // one look at the player on screen, for the check and the command alike: a reading in between must not turn the
-        // command into one for playerctl's default player, which may be one that doesn't count
+        if (_selectingPlayerApp) return false;
+        var selectedSystem = OperatingSystem.IsMacOS() ? _macSelectedSystemKey : null;
+        if (selectedSystem is not null)
+        {
+            try { await Poll(); } catch { return false; } // verify the selected global Now Playing source before control
+        }
+        else await RefreshIfIdle();
+        // one look at the player on screen, for the check and the command alike
         var shown = _shown;
-        if (shown is null && _leftOut) return false; // only apps that don't count play: none of them is asked
+        if (selectedSystem is not null && (shown is not { MacSystem: true }
+            || !string.Equals(_macKey, selectedSystem, StringComparison.OrdinalIgnoreCase))) return false;
+        if (shown is null && (_leftOut || _selectedPlayer is not null || _macSelectedApp is not null)) return false; // never redirect an explicit choice or ignored player to a default player
         bool ok;
         if (OperatingSystem.IsMacOS())
         {
@@ -1530,9 +1647,17 @@ public sealed class MediaMonitor : BackgroundService
 
     public async Task<bool> PauseAsync()
     {
-        await RefreshIfIdle();
+        if (_selectingPlayerApp) return false;
+        var selectedSystem = OperatingSystem.IsMacOS() ? _macSelectedSystemKey : null;
+        if (selectedSystem is not null)
+        {
+            try { await Poll(); } catch { return false; }
+        }
+        else await RefreshIfIdle();
         // one read: the snapshot that says it plays and the player paused are the same one
         var shown = _shown;
+        if (selectedSystem is not null && (shown is not { MacSystem: true }
+            || !string.Equals(_macKey, selectedSystem, StringComparison.OrdinalIgnoreCase))) return false;
         if (shown is not { Snap.Playing: true }) return false;
         var snap = shown.Snap;
         bool ok;

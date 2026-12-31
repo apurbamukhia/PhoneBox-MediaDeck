@@ -212,7 +212,9 @@ test('a swipe over a task ticks nothing', async ({ page }) => {
   await page.evaluate(() => { const f = window.fetch; window.fetch = (u, ...r) => { if (String(u?.url || u).includes('/tick')) window.asked(); return f(u, ...r); }; });
   // the pointer of a finger: a touch that moves sideways is a swipe of the page, which gives no click
   const cdp = await page.context().newCDPSession(page);
-  const b = await boxes(page).nth(3).boundingBox(), y = b.y + b.height / 2;
+  const target = boxes(page).nth(3);
+  await expect(target).toBeVisible();
+  const b = await target.boundingBox(), y = b.y + b.height / 2;
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 200, y }] });
   for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: b.x + 200 - i * 25, y }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

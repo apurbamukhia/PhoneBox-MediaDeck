@@ -22,7 +22,7 @@ public readonly record struct MediaVolumeResult(MediaVolumeOutcome Outcome, Audi
 public sealed partial class ControlDeck
 {
     // Friendly player names (MediaAppName.Friendly) whose player id does not name their process (Firefox's id is a hash)
-    private static readonly string[] KnownPlayers = ["Chrome", "Edge", "Firefox", "Zen", "Spotify", "VLC", "Apple Music"];
+    private static readonly string[] KnownPlayers = ["Chrome", "Edge", "Firefox", "Zen", "Spotify", "VLC", "Apple Music", "Amazon Music"];
 
     /// <summary>The mixer sessions of the app that plays <paramref name="media"/>; empty when none is found.</summary>
     internal static IReadOnlyList<DeckSession> MediaSessions(string? sourceId, string? app, IEnumerable<DeckSession> sessions)
@@ -124,6 +124,10 @@ public sealed partial class ControlDeck
     /// <summary>Whether an enabled Now Playing widget allows the volume row to control the playing app.</summary>
     internal static bool MediaVolumeAllowed(AgentConfig cfg) =>
         cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type == "media" && w.Bool("volume") == true);
+
+    /// <summary>Whether an enabled Now Playing widget allows choosing which computer media session it follows.</summary>
+    internal static bool MediaSelectionAllowed(AgentConfig cfg) =>
+        cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type == "media");
 
     /// <summary>Sets the playing app's volume (level, or op = up / down / mute). NoSession when it has no session of its
     /// own; Failed when its session exists but the mixer refused the change (the caller must not fall back to master).</summary>

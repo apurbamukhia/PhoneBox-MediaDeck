@@ -414,7 +414,7 @@ W.media = {
     let switching = false;
     const selectPlayer = async (step) => {
       const m = current();
-      if (switching || !perApp || !m || m.phone || !(m.players > 1)) { setTop(0, 1, 220); return; }
+      if (switching || !m || m.phone || !(m.players > 1)) { setTop(0, 1, 220); return; }
       switching = true;
       haptic();
       const w = Math.max(120, top.getBoundingClientRect().width);
@@ -431,7 +431,74 @@ W.media = {
       await wait(260);
       switching = false;
     };
-    counter.addEventListener('click', (e) => { e.stopPropagation(); selectPlayer(1); });
+    // Tap the player counter for an exact app picker; swiping the artwork still cycles in order.
+    counter.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (switching || current()?.phone) return;
+      let picker = appRow.querySelector('.m-app-picker');
+      if (picker) { picker.remove(); return; }
+      picker = h('select', 'm-app-picker');
+      picker.setAttribute('aria-label', t('w.upNext'));
+      picker.style.cssText = 'max-width: min(52vw, 220px); min-width: 0; margin-left: 6px; padding: 4px 6px; border-radius: 7px; color: inherit; background: var(--card-bg, #222); border: 1px solid currentColor; font: inherit';
+      picker.add(new Option(window.PhoneBoxI18n?.tc?.('Source') || 'Source', ''));
+      counter.after(picker);
+      try {
+        const [data, installed] = await Promise.all([
+          api('/media/apps', 'GET'),
+          api('/media/installed-apps', 'GET').catch(() => null),
+        ]);
+        if (!picker.isConnected) return;
+        const apps = Array.isArray(data?.apps) ? data.apps : [];
+        if (apps.length) {
+          const activeGroup = h('optgroup');
+          activeGroup.label = t('w.nowPlaying') || 'Active players';
+          picker.add(activeGroup);
+          for (const app of apps) {
+            if (!app || typeof app.key !== 'string' || typeof app.name !== 'string') continue;
+            activeGroup.append(new Option(app.name, app.key));
+          }
+        }
+        const installedApps = Array.isArray(installed?.apps) ? installed.apps : [];
+        if (installedApps.length) {
+          const installedGroup = h('optgroup');
+          installedGroup.label = 'Installed apps — launch';
+          picker.add(installedGroup);
+          for (const app of installedApps) {
+            if (!app || typeof app.id !== 'string' || typeof app.name !== 'string') continue;
+            installedGroup.append(new Option(app.name, 'launch:' + app.id));
+          }
+        }
+        const selected = current();
+        const activeApp = selected?.app;
+        const activeOption = [...picker.options].find(option => option.value && option.textContent === activeApp);
+        if (activeOption) picker.value = activeOption.value;
+        picker.addEventListener('change', async () => {
+          const key = picker.value;
+          if (!key) return;
+          picker.disabled = true;
+          try {
+            if (key.startsWith('launch:')) {
+              const id = key.slice(7);
+              await api('/media/launch?id=' + encodeURIComponent(id), 'POST');
+              toast('Opened ' + picker.selectedOptions[0]?.textContent, 'ok');
+            } else {
+              const res = await api('/media/select-app?key=' + encodeURIComponent(key), 'POST');
+              if (res && typeof res === 'object' && 'media' in res) setMediaState(res.media);
+              invalidateDeckState();
+              emit('tick');
+            }
+          } catch (_) {
+            toast(tp('The computer did not answer'), 'err');
+          } finally {
+            picker.remove();
+          }
+        });
+        picker.focus();
+      } catch (_) {
+        picker.remove();
+        toast(tp('The computer did not answer'), 'err');
+      }
+    });
     // optional 🎧 at the end of the controls row: the same shared Listen player as the pc-listen widget (#1661),
     // started by this widget (the agent authorizes a media widget only with its "listen" option on) and kept
     // across pages only with its own keepPlaying option. Outside .vol so a narrow card (which hides the volume
@@ -450,7 +517,8 @@ W.media = {
     const lyricFetcher = lyricEl ? createLyricFetcher(`widget=${encodeURIComponent(widgetKey)}`, true) : null;
     const paintLyric = (m) => {
       if (!lyricEl) return;
-      const at = lyricLines.length && m ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
+      const hasPos = !!(m && (Number(m.durMs) > 0 || m.posKnown === true));
+      const at = lyricLines.length && hasPos ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
       const line = at >= 0 ? lyricLines[at].text : '';
       lyricEl.hidden = !line;
       if (line) { if (lyricEl.textContent !== line) lyricEl.textContent = line; }
@@ -476,7 +544,7 @@ W.media = {
     top.addEventListener('pointerdown', (e) => { if (!switching) swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false }; });
     top.addEventListener('pointermove', (e) => {
       const m = current();
-      if (!swipe || swipe.id !== e.pointerId || !perApp || !(m?.players > 1) || m?.phone) return;
+      if (!swipe || swipe.id !== e.pointerId || !(m?.players > 1) || m?.phone) return;
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
       if (!swipe.dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) swipe.dragging = true;
       if (swipe.dragging) setTop(dx, Math.max(.35, 1 - Math.abs(dx) / 300), 0);
@@ -858,6 +926,8 @@ W.media = {
             const pos = mediaPosMs(m);
             q('.fill').style.width = m.playing ? '100%' : '0';
             setText(q('.m-pos'), fmtTime(pos));
+          } else if (m.posKnown === true) {
+            paintLyric(m);
           }
           return;
         }
@@ -891,8 +961,9 @@ W.media = {
           endScrub(false);
           box.classList.remove('playing');
           q('.m-app-name').textContent = tp('Media');
-          counter.textContent = '';
-          counter.hidden = true;
+          const canPickIdle = source !== 'phone';
+          counter.textContent = canPickIdle ? '⌄' : '';
+          counter.hidden = !canPickIdle;
           top.style.touchAction = '';
           sourceIcon.replaceChildren();
           showTitle(t('w.nothingPlaying'));
@@ -905,9 +976,10 @@ W.media = {
         }
         box.classList.toggle('playing', m.playing);
         q('.m-app-name').textContent = m.app || tp('Media');
-        const canSwitch = perApp && !m.phone && m.players > 1;
-        counter.textContent = canSwitch ? `‹ ${(m.playerIndex || 0) + 1} / ${m.players} ›` : '';
-        counter.hidden = !canSwitch;
+        const canSwitch = !m.phone && m.players > 1;
+        const canPick = !m.phone;
+        counter.textContent = canSwitch ? `‹ ${(m.playerIndex || 0) + 1} / ${m.players} ›` : (canPick ? '⌄' : '');
+        counter.hidden = !canPick;
         top.style.touchAction = canSwitch ? 'pan-y' : '';
         sourceIcon.innerHTML = sourceIcons[m.app] || '';
         showTitle(m.idle ? t('w.nothingPlaying') : (m.title || tp('Unknown track')));

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.9 — 2026-12-30
+
+- **MediaDeck Android package identity:** uses a separate application ID (`net.oxog.phonebox.mediadeck`, version code `94`) and USB provider authority (`net.oxog.phonebox.mediadeck.usb`) so MediaDeck can coexist alongside the original PhoneBox installation.
+- **Desktop agent version alignment:** aligns the agent version (`0.13.9`) and `ZstdSharp.Port` dependency (`0.9.1`) with upstream `0.13.9`.
+- **Exact media app selection & launching:** preserves explicit player selection without silently redirecting to another player or global media key when the selected player stops, keeps the app picker available when no media session is active, and exposes installed Start Menu applications for launching from the Now Playing picker.
+- **Synced lyrics & playback improvements:** adds word-level timing support for local `.lrc` files, tracks zero-duration players that report a live position, keeps the playback position slider following the player after a seek, and recognizes Amazon Music alongside plain app-name aliases.
+
+## 0.13.8 — 2026-12-29
+
+- **Windows media app launching:** the media picker can list installed applications exposed through Start Menu shortcuts and launch the selected app. Playback control remains tied to an app's published media session; app-specific integrations are being added separately.
+
+
 ## 0.13.3 — 2026-12-27
 
 - **Permission prompts: update if you answer them on the phone** ([#2594](https://github.com/ersinkoc/phonebox/pull/2594)). A card now holds a request of up to 12,000 characters instead of 3,000, with the command's other fields, such as a request to leave the sandbox. **Show more** opens the whole text. A longer request gets no card and is asked on the computer; Pi and Gentle Shell, which don't ask there, stop it and say why. With Copilot CLI, also copy the [script](docs/COPILOT-CLI.md#1-install-the-script) again, as PhoneBox doesn't update your copy: requests an older copy may have cut are asked in Copilot CLI.

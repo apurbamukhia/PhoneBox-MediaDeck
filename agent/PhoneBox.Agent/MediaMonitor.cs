@@ -15,6 +15,8 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
     private long _revision;
     // the player picked by a swipe on Now Playing (its app id); null: Windows' current one
     private volatile string? _selected;
+    private volatile bool _selectedExplicit;
+    private volatile bool _selectingApp;
 
     public AlbumArt? Art => _art.Current;
 
@@ -24,7 +26,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         (s.SourceAppUserModelId, MediaAppName.Friendly(s.SourceAppUserModelId));
 
     /// <summary>Whether an app (its media session's id) counts for Now playing.</summary>
-    internal bool Counts(string id) => MediaApps.Counts(Apps, id, MediaAppName.Friendly(id));
+    internal bool Counts(string id) => MediaApps.Counts(Apps, [id, MediaAppName.Friendly(id), MediaAppName.Plain(id)]);
 
     /// <summary>The apps with a media session now, for Settings to offer (GET /api/media/apps, local only).</summary>
     public IReadOnlyList<(string Key, string Name)> Players()
@@ -63,6 +65,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         finally
         {
             if (_mgr is not null) _mgr.CurrentSessionChanged -= SessionChanged;
+            _mgr = null; // a run after this one asks again and listens again (Supervised)
             Observe(null);
             _art.Clear();
         }
@@ -102,10 +105,11 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         var all = _mgr.GetSessions().ToList();
         // the current session is the one returned where it is the pick: two sessions can share an app id, and Observe
         // compares by reference
-        var i = MediaApps.Pick(apps, all.Select(Of).ToList(), _selected, current is null ? null : Of(current));
+        var i = MediaApps.Pick(apps, all.Select(Of).ToList(), _selected, current is null ? null : Of(current), _selectedExplicit);
         var picked = i == MediaApps.CurrentOne ? current : i >= 0 ? all[i] : null;
-        // the picked player closed, or no longer counts: back to Windows' choice among the ones that do
-        if (_selected is { } id && picked?.SourceAppUserModelId != id) _selected = null;
+        // A swipe pick clears when that player closes or stops counting. An explicit picker choice stays pinned so
+        // stopping that app never silently redirects controls to another player or global media keys.
+        if (!_selectedExplicit && _selected is { } id && picked?.SourceAppUserModelId != id) _selected = null;
         return picked; // null while only apps that don't count play: as if nothing played
     }
 
@@ -113,7 +117,43 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
     private List<GlobalSystemMediaTransportControlsSession> Counted()
     {
         var apps = Apps;
-        return _mgr?.GetSessions().Where(x => MediaApps.Counts(apps, x.SourceAppUserModelId, MediaAppName.Friendly(x.SourceAppUserModelId))).ToList() ?? [];
+        return _mgr?.GetSessions().Where(x => MediaApps.Counts(apps, [x.SourceAppUserModelId, MediaAppName.Friendly(x.SourceAppUserModelId), MediaAppName.Plain(x.SourceAppUserModelId)])).ToList() ?? [];
+    }
+
+    /// <summary>Selects an exact media-session app id. Controls and the published snapshot then refer to that same session.</summary>
+    public async Task<bool> SelectApp(string appId)
+    {
+        if (_mgr is null || string.IsNullOrWhiteSpace(appId) || appId.Length > 512) return false;
+        var target = appId.Trim();
+        string? previous;
+        bool previousExplicit;
+        lock (_selectGate)
+        {
+            if (!(_mgr.GetSessions().Any(s => string.Equals(s.SourceAppUserModelId, target, StringComparison.Ordinal)))) return false;
+            previous = _selected;
+            previousExplicit = _selectedExplicit;
+            _selected = target;
+            _selectedExplicit = true;
+        }
+        _selectingApp = true; // reject transport commands during the snapshot/control-target handoff
+        Interlocked.Increment(ref _revision);
+        try { await Poll(); }
+        catch
+        {
+            lock (_selectGate) { if (_selected == target) { _selected = previous; _selectedExplicit = previousExplicit; } }
+            try { await Poll(); } catch { }
+            _selectingApp = false;
+            return false;
+        }
+        if (!string.Equals(_snap?.SourceId, target, StringComparison.Ordinal))
+        {
+            lock (_selectGate) { if (_selected == target) { _selected = previous; _selectedExplicit = previousExplicit; } }
+            try { await Poll(); } catch { }
+            _selectingApp = false;
+            return false;
+        }
+        _selectingApp = false;
+        return true;
     }
 
     /// <summary>Shows the next (step 1) or previous (step -1) player that has a media session, in Windows' order.</summary>
@@ -122,6 +162,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         if (_mgr is null) return false;
         string target;
         string? previous;
+        bool previousExplicit;
         lock (_selectGate)
         {
             var all = Counted(); // a swipe steps over the apps that don't count
@@ -129,23 +170,31 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
             var now = Shown();
             var i = Math.Max(0, all.FindIndex(x => x.SourceAppUserModelId == now?.SourceAppUserModelId));
             previous = _selected;
+            previousExplicit = _selectedExplicit;
             target = all[((i + Math.Sign(step == 0 ? 1 : step)) % all.Count + all.Count) % all.Count].SourceAppUserModelId;
             _selected = target;
+            _selectedExplicit = false;
         }
+        _selectingApp = true;
         Interlocked.Increment(ref _revision);
         try { await Poll(); }
         catch
         {
             // the new player could not be read: keep the pair that is published (snapshot A, controls A)
-            lock (_selectGate) { if (_selected == target) _selected = previous; }
+            lock (_selectGate) { if (_selected == target) { _selected = previous; _selectedExplicit = previousExplicit; } }
+            try { await Poll(); } catch { }
+            _selectingApp = false;
             return false;
         }
         if (_snap?.SourceId != target)
         {
             // the snapshot did not switch to the picked player: do not leave the controls on another one
-            lock (_selectGate) { if (_selected == target) _selected = previous; }
+            lock (_selectGate) { if (_selected == target) { _selected = previous; _selectedExplicit = previousExplicit; } }
+            try { await Poll(); } catch { }
+            _selectingApp = false;
             return false;
         }
+        _selectingApp = false;
         return true;
     }
 
@@ -168,8 +217,9 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
             ? (DateTimeOffset.Now - tl.LastUpdatedTime).TotalMilliseconds
             : 0;
         var durMs = (long)Math.Max(0, (tl.EndTime - tl.StartTime).TotalMilliseconds);
-        var posMs = MediaTimeline.AdvancePositionMs((long)tl.Position.TotalMilliseconds, elapsedMs, playing, rate, durMs);
-        var timeline = StreamTimelines.Shared.Read(s.SourceAppUserModelId, props.Title, props.Artist, posMs, durMs, playing);
+        var rawMs = (long)tl.Position.TotalMilliseconds;
+        var posMs = MediaTimeline.AdvancePositionMs(rawMs, elapsedMs, playing, rate, durMs);
+        var timeline = StreamTimelines.Shared.Read(s.SourceAppUserModelId, props.Title, props.Artist, posMs, durMs, playing, rawMs: rawMs);
 
         var key = $"{s.SourceAppUserModelId}|{props.Title}|{props.Artist}";
         // Refresh after metadata events and while a new track's thumbnail is still settling.
@@ -210,12 +260,13 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
 
     public async Task<bool> Control(string action, long? ms)
     {
+        if (_selectingApp) return false;
         var s = _control;
         if (s is null)
         {
             // No session: send the media key instead (wakes up Spotify, for example). Not while only apps that don't count
             // have one: Windows would hand the key to one of them.
-            if (action == "playpause" && MediaApps.MediaKeyAllowed(Apps, Players())) { Keys.Tap(Keys.VK_MEDIA_PLAY_PAUSE); return true; }
+            if (action == "playpause" && MediaApps.MediaKeyAllowed(Apps, Players(), _selectedExplicit)) { Keys.Tap(Keys.VK_MEDIA_PLAY_PAUSE); return true; }
             return false;
         }
         var ok = action switch
@@ -232,6 +283,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
 
     public async Task<bool> PauseAsync()
     {
+        if (_selectingApp) return false;
         var s = _control;
         if (s is null || s.GetPlaybackInfo().PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
             return false;

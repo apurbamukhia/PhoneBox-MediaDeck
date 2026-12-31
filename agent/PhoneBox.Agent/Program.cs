@@ -2319,11 +2319,32 @@ app.MapGet("/api/art", (int? id, MediaMonitor media, KodiMonitor kodi, SonosMoni
 
 // A Now playing or Synced lyrics widget on screen asks every few seconds: the agent reads the players every second
 // only while one does (on macOS each reading starts nowplaying-cli, #523)
-// The media apps this computer has now, for Settings › Now playing to offer as apps to follow or ignore (#1826). Only the
-// local port answers: Settings asks, no phone does, and the list is not in the state frame or the phone's config.
-app.MapGet("/api/media/apps", (HttpRequest req, MediaMonitor media) =>
-    req.HttpContext.Connection.LocalPort != Port ? Results.NotFound()
+// The media apps this computer has now. Settings uses the list for follow/ignore rules; the Now Playing widget uses
+// it for its explicit app picker. The local settings page and paired phone may ask; it is never in the state frame/config.
+app.MapGet("/api/media/apps", (HttpRequest req, MediaMonitor media, ConfigStore cfg) =>
+    req.HttpContext.Connection.LocalPort != Port &&
+        (!ControlDeck.MediaSelectionAllowed(cfg.Get()) || !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
+            req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString()))
+        ? Results.NotFound()
         : Results.Json(new { apps = media.Players().Select(p => new { key = p.Key, name = p.Name }) }));
+// Installed-app discovery for the media picker. Unlike /api/media/apps, this lists launchable apps, not active sessions.
+app.MapGet("/api/media/installed-apps", (HttpRequest req, AppCatalog apps, ConfigStore cfg) =>
+    req.HttpContext.Connection.LocalPort != Port &&
+        (!ControlDeck.MediaSelectionAllowed(cfg.Get()) || !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
+            req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString()))
+        ? Results.NotFound()
+        : Results.Json(new { supported = AppCatalog.Supported, apps = apps.List().Select(a => new { id = a.Id, name = a.Name }) }));
+app.MapPost("/api/media/launch", (HttpRequest req, string id, AppCatalog apps, ConfigStore cfg, CancellationToken ct) =>
+{
+    if (!ControlDeck.MediaSelectionAllowed(cfg.Get()) ||
+        (req.HttpContext.Connection.LocalPort != Port && !gate.PhoneAllowed(req.HttpContext.Connection.LocalPort, req.IsHttps,
+            req.Method, req.Path, req.Headers.Origin.ToString(), req.Headers.Authorization, req.Headers["X-PhoneBox-Device"].ToString())))
+        return Results.NotFound();
+    return apps.Open(id, ct, mediaSelection: true) is { } error
+        ? Results.BadRequest(new { error })
+        : Results.Ok(new { ok = true });
+});
+
 app.MapGet("/api/media", (HttpRequest req, MediaMonitor media, ControlDeck deck, KodiMonitor kodi, SonosMonitor sonos, ConfigStore cfg) =>
 {
     kodi.Want();
@@ -2355,8 +2376,17 @@ app.MapPost("/api/media/{action}", async (string action, long? ms, MediaMonitor 
 app.MapPost("/api/media/select", async (int? step, MediaMonitor media, ControlDeck deck, ConfigStore cfg) =>
 {
     // the same opt-in as the volume row: only while an enabled Now Playing widget allows controlling the player
-    if (!ControlDeck.MediaVolumeAllowed(cfg.Get())) return Results.NotFound();
+    if (!ControlDeck.MediaSelectionAllowed(cfg.Get())) return Results.NotFound();
     var ok = await media.Select(step ?? 1);
+    if (ok) StateSignal.Poke();
+    return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
+});
+
+// Select one exact app session from the local app picker. The snapshot and subsequent transport controls switch together.
+app.MapPost("/api/media/select-app", async (string key, MediaMonitor media, ControlDeck deck, ConfigStore cfg) =>
+{
+    if (!ControlDeck.MediaSelectionAllowed(cfg.Get())) return Results.NotFound();
+    var ok = await media.SelectApp(key);
     if (ok) StateSignal.Poke();
     return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
 });

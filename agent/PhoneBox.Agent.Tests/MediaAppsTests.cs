@@ -62,11 +62,24 @@ public sealed class MediaAppsTests : IDisposable
         (string, string) chrome = ("chrome", "Chrome"), spotify = ("Spotify.exe", "Spotify");
         Assert.Equal(1, MediaApps.Pick(except, Players, selectedKey: null, current: chrome)); // Windows' current is left out
         Assert.Equal(2, MediaApps.Pick(except, Players, selectedKey: "MSEdge", current: spotify)); // a swipe's pick stays
-        Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(except, Players, selectedKey: "chrome", current: spotify)); // ...while it counts
+        Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(except, Players, selectedKey: "chrome", current: spotify)); // a swipe pick stops counting when the filter changes
         Assert.Equal(MediaApps.NoneCounts, MediaApps.Pick(Apps("only", "vlc"), Players, null, chrome)); // only apps that don't count play
         // every app counts: Windows' own choice, as before
         Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(Apps("all"), Players, null, chrome));
         Assert.Equal(MediaApps.NoneCounts, MediaApps.Pick(Apps("all"), Players, null, null));
+    }
+
+    [Fact]
+    public void ExplicitAppPickerSelectionOverridesTheAutomaticFollowFilter()
+    {
+        var onlySpotify = Apps("only", "Spotify");
+        (string, string) chrome = ("chrome", "Chrome"), spotify = ("Spotify.exe", "Spotify");
+        Assert.Equal(MediaApps.CurrentOne, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: chrome, explicitSelection: true));
+        Assert.Equal(0, MediaApps.Pick(onlySpotify, Players, selectedKey: "chrome", current: spotify, explicitSelection: true));
+        // Without an explicit selection the configured filter still governs automatic follow.
+        Assert.Equal(1, MediaApps.Pick(onlySpotify, Players, selectedKey: null, current: chrome));
+        // When an explicitly selected player disappears, do not silently redirect to another active player.
+        Assert.Equal(MediaApps.NoneCounts, MediaApps.Pick(Apps("all"), Players, selectedKey: "vlc", current: spotify, explicitSelection: true));
     }
 
     [Fact]
@@ -87,6 +100,7 @@ public sealed class MediaAppsTests : IDisposable
         Assert.True(MediaApps.MediaKeyAllowed(Apps("except", "chrome"), [])); // a player Windows doesn't list
         Assert.True(MediaApps.MediaKeyAllowed(Apps("all"), [("chrome", "Chrome")]));
         Assert.True(MediaApps.MediaKeyAllowed(Apps("only"), [("chrome", "Chrome")])); // nothing checked: every app counts
+        Assert.False(MediaApps.MediaKeyAllowed(Apps("all"), [], explicitSelection: true)); // never redirect an explicit app choice to another player
     }
 
     [Fact]
@@ -101,6 +115,22 @@ public sealed class MediaAppsTests : IDisposable
         Assert.Equal("spotify", MediaMonitor.PickPlayer(MediaMonitor.KeepCounted(lines, Apps("only", "Spotify"), out _), null)![0]);
         Assert.Equal(lines, MediaMonitor.KeepCounted(lines, Apps("only"), out var none));
         Assert.False(none);
+    }
+
+    [Fact]
+    public void LinuxExplicitSelectionKeepsAnAppThatTheAutomaticFilterWouldLeaveOut()
+    {
+        var lines = "spotify.instance_1\tPaused\tSong\tA\tB\t1000\t200000000\t\tspotify\t\n"
+            + "firefox.instance_1_23\tPlaying\tVideo\tC\tD\t2000\t300000000\t\tfirefox\t";
+        var kept = MediaMonitor.KeepCounted(lines, Apps("except", "spotify"), out var leftOut, selectedPlayer: "spotify");
+        Assert.False(leftOut);
+        Assert.Equal("spotify.instance_1", MediaMonitor.PickPlayer(kept, "firefox.instance_1_23", "spotify")![0]);
+        // The same automatic filter still excludes Spotify when no explicit choice is active.
+        var automatic = MediaMonitor.KeepCounted(lines, Apps("except", "spotify"), out leftOut);
+        Assert.True(leftOut);
+        Assert.Equal("firefox.instance_1_23", MediaMonitor.PickPlayer(automatic, null)![0]);
+        // When an explicitly selected player disappears, do not silently redirect to another MPRIS player.
+        Assert.Null(MediaMonitor.PickPlayer(kept, "firefox.instance_1_23", "vlc"));
     }
 
     [Fact]
@@ -230,6 +260,14 @@ public sealed class MediaAppsTests : IDisposable
         var end = Environment.TickCount64 + ms;
         while (!done()) { if (Environment.TickCount64 > end) return false; await Task.Delay(20); }
         return true;
+    }
+
+    [Fact]
+    public void AppSelectionDoesNotRequireThePerAppVolumeOption()
+    {
+        var cfg = Store("""{"pages":[{"id":"home","enabled":true,"widgets":[{"id":"media","type":"media","options":{"volume":false}}]}]}""");
+        Assert.True(ControlDeck.MediaSelectionAllowed(cfg.Get()));
+        Assert.False(ControlDeck.MediaVolumeAllowed(cfg.Get()));
     }
 
     [Fact]

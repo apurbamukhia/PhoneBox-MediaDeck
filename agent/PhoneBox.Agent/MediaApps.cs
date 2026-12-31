@@ -73,8 +73,8 @@ internal static class MediaApps
     /// count is there, since the system would hand the key to it. With no player at all the key goes out as before (a player
     /// the system does not list, such as one that has just been closed).
     /// </summary>
-    internal static bool MediaKeyAllowed(MediaAppsConfig? c, IEnumerable<(string Key, string Name)> players) =>
-        !Filters(c) || !players.Any(p => !Counts(c, p.Key, p.Name));
+    internal static bool MediaKeyAllowed(MediaAppsConfig? c, IEnumerable<(string Key, string Name)> players, bool explicitSelection = false) =>
+        !explicitSelection && (!Filters(c) || !players.Any(p => !Counts(c, p.Key, p.Name)));
 
     /// <summary><see cref="Pick"/>: the system's current player.</summary>
     internal const int CurrentOne = -2;
@@ -82,19 +82,23 @@ internal static class MediaApps
     internal const int NoneCounts = -1;
 
     /// <summary>
-    /// The player Now playing follows: the one picked by a swipe while it is still there and counts, else the system's
-    /// current one if it counts, else the first in <paramref name="players"/> (the system's order) that counts. An index
+    /// The player Now playing follows: the one explicitly picked in the app picker while it is there (even if filtered
+    /// out), else the one picked by a swipe while it still counts, else the system's current one if it counts, else the first
+    /// in <paramref name="players"/> (the system's order) that counts. An index
     /// into <paramref name="players"/>, <see cref="CurrentOne"/> or <see cref="NoneCounts"/>. Two players can share a
     /// key (two windows or profiles of a browser): where the current one has the key asked for, it is the one.
     /// </summary>
     internal static int Pick(MediaAppsConfig? c, IReadOnlyList<(string Key, string Name)> players, string? selectedKey,
-        (string Key, string Name)? current)
+        (string Key, string Name)? current, bool explicitSelection = false)
     {
         bool Ok((string Key, string Name) p) => Counts(c, p.Key, p.Name);
         if (selectedKey is not null)
         {
-            if (current is { } cur && cur.Key == selectedKey && Ok(cur)) return CurrentOne;
-            for (var i = 0; i < players.Count; i++) if (players[i].Key == selectedKey && Ok(players[i])) return i;
+            // A deliberate app-picker choice overrides the follow/ignore filter and never redirects to another player.
+            if (current is { } cur && cur.Key == selectedKey && (explicitSelection || Ok(cur))) return CurrentOne;
+            for (var i = 0; i < players.Count; i++)
+                if (players[i].Key == selectedKey && (explicitSelection || Ok(players[i]))) return i;
+            if (explicitSelection) return NoneCounts;
         }
         if (current is { } now && Ok(now)) return CurrentOne;
         if (!Filters(c)) return NoneCounts; // every app counts and the system has no current one
